@@ -1222,9 +1222,9 @@ export const DEMO_MODELS: DemoModel[] = [
       "Lightweight local LLM for fast grounded summaries, action items, and conversational transcript Q&A.",
     files: [
       {
-        filename: "qwen3.5-4b-q4_k_m.gguf",
-        sizeBytes: 2_104_932_768,
-        sha256: "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+        filename: "Qwen3.5-4B-Q4_K_M.gguf",
+        sizeBytes: 2_740_937_888,
+        sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
       },
     ],
     accelerator: "llama.cpp · Metal / SIMD",
@@ -1245,9 +1245,9 @@ export const DEMO_MODELS: DemoModel[] = [
       "Best-quality local LLM for deeper multi-speaker reasoning, summaries, and conversational Q&A.",
     files: [
       {
-        filename: "google_gemma-4-e4b-it-Q4_K_M.gguf",
-        sizeBytes: 2_489_758_112,
-        sha256: "4996030242583a40aa151ff93f49ed787ac8c25e4120c3ae4588b2e2a7d1ae94",
+        filename: "gemma-4-E4B-it-Q4_K_M.gguf",
+        sizeBytes: 4_977_171_584,
+        sha256: "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87",
       },
     ],
     accelerator: "llama.cpp · Metal / SIMD",
