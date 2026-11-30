@@ -73,15 +73,15 @@ const FRIENDLY_NAMES: Record<
       "Fast lightweight multilingual transcription with strong accuracy on everyday hardware.",
     badge: "Lightweight",
   },
-  "qwen2.5-3b-instruct": {
-    title: "Qwen 2.5 3B",
+  "qwen3.5-4b": {
+    title: "Qwen 3.5 4B",
     subtitle: "Lightweight summaries and chat",
     summary:
       "Fast local LLM for grounded summaries, action items, and conversational transcript Q&A.",
     badge: "Lightweight",
   },
-  "gemma-3-4b-it": {
-    title: "Gemma 3 4B",
+  "gemma-4-e4b-it": {
+    title: "Gemma 4 E4B",
     subtitle: "Best-quality summaries and chat",
     summary:
       "Higher-quality local reasoning for complex multi-speaker meetings and nuanced follow-up questions.",
@@ -92,8 +92,8 @@ const FRIENDLY_NAMES: Record<
 const DISPLAY_ORDER: Record<string, number> = {
   "whisper-small": 1,
   "whisper-large-v3-turbo": 2,
-  "qwen2.5-3b-instruct": 10,
-  "gemma-3-4b-it": 11,
+  "qwen3.5-4b": 10,
+  "gemma-4-e4b-it": 11,
 };
 
 function formatModelDisplayName(id: string): string {

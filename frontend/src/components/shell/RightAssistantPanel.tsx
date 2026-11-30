@@ -260,7 +260,7 @@ export function RightAssistantPanel({
   return (
     <aside
       aria-label="AI assistant"
-      className="fixed bottom-0 right-0 top-14 z-40 flex w-[min(390px,calc(100vw-16px))] shrink-0 flex-col border-l border-[var(--glass-border)] bg-[var(--shell-sidebar)] xl:static xl:z-auto xl:h-full xl:w-[360px] 2xl:w-[400px]"
+      className="fixed bottom-0 right-0 top-14 z-40 flex w-[min(390px,calc(100vw-16px))] shrink-0 flex-col border-l border-[var(--glass-border)] bg-[var(--shell-sidebar)] md:static md:z-auto md:h-full md:w-[320px] xl:w-[360px] 2xl:w-[400px]"
     >
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--glass-border)] px-4">
         <div className="flex min-w-0 items-center gap-2.5">

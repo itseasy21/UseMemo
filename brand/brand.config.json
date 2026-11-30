@@ -60,7 +60,7 @@
     "defaultAsrRepo": "ggerganov/whisper.cpp",
     "fallbackAsrRepo": "ggerganov/whisper.cpp",
     "diarizationRepo": "litert-community/Speaker-Diarization-LiteRT",
-    "defaultSlmRepo": "Qwen/Qwen2.5-3B-Instruct-GGUF",
-    "proSlmRepo": "bartowski/google_gemma-3-4b-it-GGUF"
+    "defaultSlmRepo": "unsloth/Qwen3.5-4B-GGUF",
+    "proSlmRepo": "bartowski/google_gemma-4-e4b-it-GGUF"
   }
 }

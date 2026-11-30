@@ -1214,15 +1214,15 @@ export const DEMO_MODELS: DemoModel[] = [
     speedMbps: 0,
   },
   {
-    id: "qwen2.5-3b-instruct",
-    name: "Qwen 2.5 3B Instruct",
+    id: "qwen3.5-4b",
+    name: "Qwen 3.5 4B Instruct",
     role: "Synthesis SLM",
     repo: MODEL_REGISTRY.defaultSlmRepo,
     description:
       "Lightweight local LLM for fast grounded summaries, action items, and conversational transcript Q&A.",
     files: [
       {
-        filename: "qwen2.5-3b-instruct-q4_k_m.gguf",
+        filename: "qwen3.5-4b-q4_k_m.gguf",
         sizeBytes: 2_104_932_768,
         sha256: "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
       },
@@ -1237,15 +1237,15 @@ export const DEMO_MODELS: DemoModel[] = [
     speedMbps: 0,
   },
   {
-    id: "gemma-3-4b-it",
-    name: "Gemma 3 4B IT",
+    id: "gemma-4-e4b-it",
+    name: "Gemma 4 E4B IT",
     role: "Pro synthesis SLM",
     repo: MODEL_REGISTRY.proSlmRepo,
     description:
       "Best-quality local LLM for deeper multi-speaker reasoning, summaries, and conversational Q&A.",
     files: [
       {
-        filename: "google_gemma-3-4b-it-Q4_K_M.gguf",
+        filename: "google_gemma-4-e4b-it-Q4_K_M.gguf",
         sizeBytes: 2_489_758_112,
         sha256: "4996030242583a40aa151ff93f49ed787ac8c25e4120c3ae4588b2e2a7d1ae94",
       },

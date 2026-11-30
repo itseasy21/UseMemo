@@ -330,7 +330,7 @@ pub fn gemma4_e4b_gguf() -> ModelFile {
 
 pub fn qwen25_3b_gguf() -> ModelFile {
     ModelFile {
-        filename: "qwen2.5-3b-instruct-q4_k_m.gguf".into(),
+        filename: "qwen3.5-4b-q4_k_m.gguf".into(),
         size_bytes: 2_104_932_768,
         sha256: "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d".into(),
     }
@@ -338,7 +338,7 @@ pub fn qwen25_3b_gguf() -> ModelFile {
 
 pub fn gemma3_4b_gguf() -> ModelFile {
     ModelFile {
-        filename: "google_gemma-3-4b-it-Q4_K_M.gguf".into(),
+        filename: "google_gemma-4-e4b-it-Q4_K_M.gguf".into(),
         size_bytes: 2_489_758_112,
         sha256: "4996030242583a40aa151ff93f49ed787ac8c25e4120c3ae4588b2e2a7d1ae94".into(),
     }
@@ -354,9 +354,9 @@ pub fn qwen3_4b_gguf() -> ModelFile {
 
 fn slm_file_for_repo(repo: &str, default_pro: bool) -> ModelFile {
     match repo {
-        "bartowski/google_gemma-3-4b-it-GGUF" => gemma3_4b_gguf(),
+        "bartowski/google_gemma-4-e4b-it-GGUF" => gemma3_4b_gguf(),
         "bartowski/Qwen_Qwen3-4B-GGUF" => qwen3_4b_gguf(),
-        "Qwen/Qwen2.5-3B-Instruct-GGUF" => qwen25_3b_gguf(),
+        "unsloth/Qwen3.5-4B-GGUF" => qwen25_3b_gguf(),
         "unsloth/Qwen3.5-4B-GGUF" => qwen35_4b_gguf(),
         "unsloth/gemma-4-E2B-it-GGUF" => gemma4_e2b_gguf(),
         "unsloth/gemma-4-E4B-it-GGUF" => gemma4_e4b_gguf(),
@@ -380,8 +380,8 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                 art.recommended = match art.id.as_str() {
                     "whisper-large-v3-turbo" => hardware.tier == HardwareTier::High,
                     "whisper-small" => hardware.tier != HardwareTier::High,
-                    "gemma-3-4b-it" => hardware.tier == HardwareTier::High,
-                    "qwen2.5-3b-instruct" => hardware.tier != HardwareTier::High,
+                    "gemma-4-e4b-it" => hardware.tier == HardwareTier::High,
+                    "qwen3.5-4b" => hardware.tier != HardwareTier::High,
                     _ => false,
                 };
                 art
@@ -422,23 +422,23 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
             accelerator: asr_accel.into(),
         },
         ModelArtifact {
-            id: "qwen2.5-3b-instruct".into(),
+            id: "qwen3.5-4b".into(),
             role: ModelRole::Slm,
             repo: registry.default_slm_repo.clone(),
             files: vec![slm_file_for_repo(&registry.default_slm_repo, false)],
             description:
-                "Lightweight Qwen 2.5 3B for fast grounded summaries, action items, and transcript chat".into(),
+                "Lightweight Qwen 3.5 4B for fast grounded summaries, action items, and transcript chat".into(),
             min_ram_gb: 8,
             recommended: !high_tier,
             accelerator: "llama.cpp · Metal / SIMD".into(),
         },
         ModelArtifact {
-            id: "gemma-3-4b-it".into(),
+            id: "gemma-4-e4b-it".into(),
             role: ModelRole::ProSlm,
             repo: registry.pro_slm_repo.clone(),
             files: vec![slm_file_for_repo(&registry.pro_slm_repo, true)],
             description:
-                "Best-quality Gemma 3 4B for deeper multi-speaker reasoning, summaries, and conversational Q&A"
+                "Best-quality Gemma 4 E4B for deeper multi-speaker reasoning, summaries, and conversational Q&A"
                     .into(),
             min_ram_gb: 16,
             recommended: high_tier,
@@ -620,7 +620,7 @@ mod tests {
             .map(|artifact| artifact.id.as_str())
             .collect();
         assert!(ids.contains(&"whisper-small"));
-        assert!(ids.contains(&"qwen2.5-3b-instruct"));
+        assert!(ids.contains(&"qwen3.5-4b"));
         assert!(!ids.contains(&"whisper-tiny"));
     }
 
@@ -666,7 +666,7 @@ mod tests {
             .map(|artifact| artifact.id.as_str())
             .collect();
         assert!(ids.contains(&"whisper-large-v3-turbo"));
-        assert!(ids.contains(&"gemma-3-4b-it"));
+        assert!(ids.contains(&"gemma-4-e4b-it"));
     }
 
     #[test]

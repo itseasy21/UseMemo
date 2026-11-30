@@ -207,7 +207,7 @@ mod tests {
             diarization_enabled: false,
             screenshot_interval_sec: 10,
             asr_model_id: "whisper-small".into(),
-            slm_model_id: "qwen2.5-3b-instruct".into(),
+            slm_model_id: "qwen3.5-4b".into(),
             manual_notes_raw_md: String::new(),
             folder_id: None,
             is_starred: false,

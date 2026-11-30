@@ -78,10 +78,10 @@ function friendlyModelLabel(id: string): string {
       return "Whisper Large v3 Turbo (Best)";
     case "whisper-small":
       return "Whisper Small (Accurate)";
-    case "qwen2.5-3b-instruct":
-      return "Qwen 2.5 3B (Lightweight)";
-    case "gemma-3-4b-it":
-      return "Gemma 3 4B (Best quality)";
+    case "qwen3.5-4b":
+      return "Qwen 3.5 4B (Lightweight)";
+    case "gemma-4-e4b-it":
+      return "Gemma 4 E4B (Best quality)";
     default:
       return id;
   }

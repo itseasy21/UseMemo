@@ -432,9 +432,7 @@ impl Database {
             ));
         }
         let asr_model_id = input.asr_model_id.unwrap_or_else(|| "whisper-small".into());
-        let slm_model_id = input
-            .slm_model_id
-            .unwrap_or_else(|| "qwen2.5-3b-instruct".into());
+        let slm_model_id = input.slm_model_id.unwrap_or_else(|| "qwen3.5-4b".into());
 
         {
             let _guard = self.write_lock.lock().await;
