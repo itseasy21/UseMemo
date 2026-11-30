@@ -92,7 +92,14 @@ impl AsrEngine for TranscribeCppEngine {
         }
 
         let mut run_options = RunOptions {
-            timestamps: TimestampKind::Word,
+            // Whisper exposes segment/token alignment rather than word rows in
+            // transcribe.cpp; requesting words makes it reject the run. Parakeet
+            // does provide word rows, which the diarization splitter uses.
+            timestamps: if self.is_whisper {
+                TimestampKind::Segment
+            } else {
+                TimestampKind::Word
+            },
             ..RunOptions::default()
         };
         if self.is_whisper {
