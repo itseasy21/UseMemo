@@ -260,7 +260,7 @@ export function RightAssistantPanel({
   return (
     <aside
       aria-label="AI assistant"
-      className="fixed bottom-0 right-0 top-14 z-40 flex w-[min(390px,calc(100vw-16px))] shrink-0 flex-col border-l border-[var(--glass-border)] bg-[var(--shell-sidebar)] md:static md:z-auto md:h-full md:w-[320px] xl:w-[360px] 2xl:w-[400px]"
+      className="fixed bottom-0 right-0 top-14 z-40 flex w-[min(390px,calc(100vw-16px))] shrink-0 flex-col border-l border-[var(--glass-border)] bg-[linear-gradient(180deg,color-mix(in_oklab,var(--shell-sidebar)_94%,transparent),color-mix(in_oklab,var(--brand-accent-secondary)_7%,var(--shell-sidebar)))] shadow-[-18px_0_50px_-42px_color-mix(in_oklab,var(--brand-accent-primary)_45%,black)] md:static md:z-auto md:h-full md:w-[320px] xl:w-[360px] 2xl:w-[400px]"
     >
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--glass-border)] px-4">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -298,12 +298,23 @@ export function RightAssistantPanel({
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
         {turns.length === 0 ? (
-          <div className="flex min-h-full flex-col justify-end pb-2">
-            <div className="mb-5">
-              <p className="text-lg font-semibold tracking-[-0.02em] text-text-primary">
+          <div className="flex min-h-full flex-col justify-center pb-2">
+            <div className="relative mb-4 overflow-hidden rounded-[26px] border border-[var(--glass-border)] bg-[var(--glass-surface)] p-5 shadow-[var(--glass-highlight),0_20px_50px_-36px_color-mix(in_oklab,var(--brand-accent-primary)_42%,black)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-14 -top-16 size-40 rounded-full bg-accent-primary/14 blur-2xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-16 left-8 size-32 rounded-full bg-accent-secondary/12 blur-2xl"
+              />
+              <span className="relative flex size-11 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,var(--brand-accent-primary),var(--brand-accent-secondary))] text-white shadow-[0_12px_24px_-14px_color-mix(in_oklab,var(--brand-accent-primary)_75%,transparent)]">
+                <Bot className="size-5" aria-hidden="true" />
+              </span>
+              <p className="relative mt-4 text-lg font-semibold tracking-[-0.02em] text-text-primary">
                 Ask about the conversation.
               </p>
-              <p className="mt-1 text-[13px] leading-5 text-text-muted">
+              <p className="relative mt-1 text-[13px] leading-5 text-text-muted">
                 Answers are generated locally from the transcript, notes, slides, and prior chat
                 context.
               </p>
@@ -314,7 +325,7 @@ export function RightAssistantPanel({
                   key={prompt}
                   type="button"
                   onClick={() => void runPrompt(prompt)}
-                  className="flex w-full items-center gap-2 rounded-2xl border border-[var(--glass-border)] px-3.5 py-3 text-left text-[13px] text-text-primary transition hover:border-accent-primary/35 hover:bg-accent-primary/[0.06]"
+                  className="flex w-full items-center gap-2 rounded-2xl border border-[var(--glass-border)] px-3.5 py-3 text-left text-[13px] text-text-primary transition hover:-translate-y-px hover:border-accent-primary/35 hover:bg-accent-primary/[0.06] hover:shadow-[0_10px_24px_-18px_color-mix(in_oklab,var(--brand-accent-primary)_50%,transparent)]"
                 >
                   <Sparkles className="size-3.5 shrink-0 text-accent-primary" aria-hidden="true" />
                   {prompt}
@@ -333,7 +344,7 @@ export function RightAssistantPanel({
                   className={cn(
                     "max-w-[88%] rounded-3xl px-4 py-3 text-[13px] leading-6",
                     turn.role === "user"
-                      ? "rounded-br-md bg-accent-primary text-[#06110f]"
+                      ? "rounded-br-md bg-[linear-gradient(135deg,var(--brand-accent-primary),var(--brand-accent-secondary))] text-white shadow-[0_10px_24px_-14px_color-mix(in_oklab,var(--brand-accent-primary)_65%,transparent)]"
                       : "rounded-bl-md bg-[var(--glass-surface-subtle)] text-text-primary",
                   )}
                 >
@@ -433,7 +444,7 @@ export function RightAssistantPanel({
             disabled={!input.trim() || thinking}
             onClick={() => void runPrompt(input)}
             aria-label="Send message"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-primary text-[#06110f] transition hover:brightness-105 disabled:opacity-35"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--brand-accent-primary),var(--brand-accent-secondary))] text-white shadow-[0_10px_22px_-12px_color-mix(in_oklab,var(--brand-accent-primary)_70%,transparent)] transition hover:scale-105 hover:brightness-105 disabled:opacity-35"
           >
             <ArrowUp className="size-4" aria-hidden="true" />
           </button>

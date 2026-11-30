@@ -1,20 +1,23 @@
 "use client";
 
-import Link from "next/link";
 import { Mic, ShieldCheck, Sparkles } from "lucide-react";
 
 import { LocalRecordings } from "@/components/home/LocalRecordings";
 import { AppShell } from "@/components/shell/AppShell";
-import { buttonClass } from "@/components/ui/Button";
-import { useWorkspaceStore } from "@/stores/workspace";
 
 export function Dashboard() {
-  const openNewRecording = useWorkspaceStore((state) => state.openNewRecording);
-
   return (
     <AppShell rightMode="home">
       <div className="mx-auto w-full max-w-[980px] px-5 pb-20 pt-8 sm:px-8 lg:px-10">
-        <header className="flex flex-wrap items-end justify-between gap-5 border-b border-[var(--glass-border)] pb-6">
+        <header className="panel relative flex flex-wrap items-end justify-between gap-5 overflow-hidden p-6 sm:p-7">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-24 -top-28 size-72 rounded-full bg-accent-primary/14 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-32 left-1/3 size-56 rounded-full bg-accent-secondary/10 blur-3xl"
+          />
           <div>
             <div className="flex items-center gap-2 text-xs font-medium text-text-muted">
               <ShieldCheck className="size-3.5 text-accent-primary" aria-hidden="true" />
@@ -27,27 +30,21 @@ export function Dashboard() {
               Record conversations, transcribe both sides, and ask questions without sending
               anything to the cloud.
             </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/models/"
-              className={buttonClass({
-                variant: "secondary",
-                size: "md",
-                className: "rounded-full",
-              })}
-            >
-              <Sparkles className="size-4 text-accent-primary" aria-hidden="true" />
-              AI models
-            </Link>
-            <button
-              type="button"
-              onClick={openNewRecording}
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-accent-primary px-4 text-sm font-semibold text-[#06110f] transition hover:brightness-105"
-            >
-              <Mic className="size-4" aria-hidden="true" />
-              Record
-            </button>
+            <div className="relative z-10 mt-5 flex flex-wrap gap-2">
+              {[
+                [Mic, "Dual-channel capture"],
+                [Sparkles, "Transcript-grounded AI"],
+                [ShieldCheck, "Private local vault"],
+              ].map(([Icon, label]) => (
+                <span
+                  key={label as string}
+                  className="glass-subtle inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium text-text-primary"
+                >
+                  <Icon className="size-3.5 text-accent-primary" aria-hidden="true" />
+                  {label as string}
+                </span>
+              ))}
+            </div>
           </div>
         </header>
 

@@ -123,7 +123,7 @@ export function SidebarSheetContent({ onClose }: { onClose?: () => void }) {
     cn(
       "group flex h-10 w-full items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition",
       active
-        ? "bg-accent-primary/12 text-text-primary"
+        ? "bg-[linear-gradient(135deg,var(--brand-accent-primary),var(--brand-accent-secondary))] text-white shadow-[0_12px_28px_-16px_color-mix(in_oklab,var(--brand-accent-primary)_80%,transparent)]"
         : "text-text-muted hover:bg-[var(--glass-surface-subtle)] hover:text-text-primary",
       collapsed && "justify-center px-0",
     );

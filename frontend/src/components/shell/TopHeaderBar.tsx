@@ -83,7 +83,7 @@ export function TopHeaderBar({
           type="button"
           onClick={openPalette}
           aria-label={`Ask or search (${modKey}K)`}
-          className="flex h-10 w-full items-center gap-2.5 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-surface-subtle)] px-3.5 text-left text-[13px] text-text-muted shadow-[inset_0_1px_0_color-mix(in_oklab,white_5%,transparent)] transition hover:border-[var(--glass-border-strong)] hover:bg-[var(--glass-surface)] hover:text-text-primary"
+          className="flex h-10 w-full items-center gap-2.5 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-surface)] px-3.5 text-left text-[13px] text-text-muted shadow-[var(--glass-highlight),0_10px_28px_-24px_color-mix(in_oklab,black_45%,transparent)] transition hover:border-accent-primary/35 hover:bg-[var(--glass-surface-strong)] hover:text-text-primary hover:shadow-[var(--glass-highlight),0_14px_34px_-22px_color-mix(in_oklab,var(--brand-accent-primary)_40%,transparent)]"
         >
           <Search className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
           <span className="flex-1 truncate">Search meetings, notes, and transcripts</span>
@@ -106,7 +106,7 @@ export function TopHeaderBar({
         <Button
           variant="primary"
           size="md"
-          className="rounded-full px-4 font-semibold text-[#06110f]"
+          className="rounded-full px-4 font-semibold"
           leading={<Mic className="size-3.5" />}
           onClick={openNewRecording}
         >

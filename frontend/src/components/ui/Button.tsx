@@ -9,7 +9,7 @@ export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-accent-primary text-bg-primary shadow-[inset_0_1px_0_0_color-mix(in_oklab,white_28%,transparent),0_6px_20px_-4px_color-mix(in_oklab,var(--brand-accent-primary)_45%,transparent)] hover:not-disabled:brightness-[1.06] active:not-disabled:brightness-95",
+    "bg-[linear-gradient(135deg,var(--brand-accent-primary),var(--brand-accent-secondary))] text-white shadow-[inset_0_1px_0_0_color-mix(in_oklab,white_24%,transparent),0_12px_28px_-14px_color-mix(in_oklab,var(--brand-accent-primary)_70%,transparent)] hover:not-disabled:-translate-y-px hover:not-disabled:shadow-[inset_0_1px_0_0_color-mix(in_oklab,white_28%,transparent),0_18px_36px_-16px_color-mix(in_oklab,var(--brand-accent-primary)_78%,transparent)] active:not-disabled:translate-y-0 active:not-disabled:brightness-95",
   secondary:
     "border border-[var(--glass-border-strong)] bg-[var(--glass-surface)] text-text-primary shadow-[var(--glass-highlight)] backdrop-blur-md hover:not-disabled:border-text-muted/35 hover:not-disabled:bg-[var(--glass-surface-strong)]",
   ghost:
