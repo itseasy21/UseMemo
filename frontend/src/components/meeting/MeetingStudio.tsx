@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Sparkles,
   Star,
+  X,
 } from "lucide-react";
 
 import { AudioMeterHeader } from "@/components/meeting/AudioMeterHeader";
@@ -897,6 +898,19 @@ export function MeetingStudio({
                 </button>
                 {exportOpen && (
                   <div className="fixed right-4 top-24 z-50 w-64 rounded-2xl md:absolute md:right-0 md:top-auto md:z-30 md:mt-2 border border-[var(--glass-border)] bg-[var(--shell-sidebar)] p-3 shadow-xl">
+                    <div className="mb-1 flex items-center justify-between px-1">
+                      <span className="text-xs font-semibold text-text-primary">
+                        Export meeting
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setExportOpen(false)}
+                        aria-label="Close export menu"
+                        className="flex size-6 items-center justify-center rounded-lg text-text-muted hover:bg-[var(--glass-surface-subtle)] hover:text-text-primary"
+                      >
+                        <X className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                     <div className="space-y-1 text-xs font-medium text-text-primary">
                       {["summary", "transcript", "audio"].map((kind) => (
                         <label
