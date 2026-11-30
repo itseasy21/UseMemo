@@ -69,7 +69,8 @@ const FRIENDLY_NAMES: Record<
   "whisper-small": {
     title: "Whisper Small",
     subtitle: "Lightweight voice recognition",
-    summary: "Fast 190 MB multilingual transcription with strong accuracy on everyday hardware.",
+    summary:
+      "Fast lightweight multilingual transcription with strong accuracy on everyday hardware.",
     badge: "Lightweight",
   },
   "qwen2.5-3b-instruct": {
@@ -507,7 +508,7 @@ export function ModelManager() {
       ? `${hardware.ramGb} GB RAM`
       : "Local RAM"
     : `${DEMO_HARDWARE.ramGb} GB RAM`;
-  const accelDisplay = hardware ? hardware.accelerator : "Metal GPU";
+  const accelDisplay = hardware ? hardware.accelerator : "Local accelerator";
 
   return (
     <AppShell rightMode="none">
