@@ -694,7 +694,51 @@ pub async fn ask_assistant(
             } else {
                 20_000
             };
-            let grounded_context = context_for_question(&ctx, trimmed_q, context_budget);
+            let windows = ctx.windowed_texts(context_budget);
+            let grounded_context = if windows.len() <= 1 {
+                context_for_question(&ctx, trimmed_q, context_budget)
+            } else {
+                // Scan every transcript window before answering. The first pass is
+                // extractive and deterministic in scope; the final pass can then use
+                // evidence from the entire meeting without overflowing one context window.
+                let mut window_evidence: Vec<String> = Vec::new();
+                for (window_idx, window_text) in windows.iter().enumerate() {
+                    let extract_req = SynthesisRequest {
+                        system: "You extract question-relevant facts from one meeting transcript window. Use only the supplied window. Capture exact speaker names, decisions, deadlines, numbers, objections, and timestamps. If the window has no relevant information, reply exactly NONE.".into(),
+                        user: format!(
+                            "Question: {}\n\n{}\n\nExtract concise evidence notes for the question. Preserve timestamp IDs exactly.",
+                            trimmed_q, window_text
+                        ),
+                        temperature: 0.1,
+                        top_p: 0.8,
+                        top_k: 20,
+                        max_output_tokens: 384,
+                        grammar: None,
+                    };
+                    if let Ok(extracted) = engine.generate(extract_req).await {
+                        let extracted = extracted.trim();
+                        if !extracted.is_empty() && extracted != "NONE" {
+                            window_evidence.push(format!(
+                                "--- Transcript window {} of {} ---\n{}",
+                                window_idx + 1,
+                                windows.len(),
+                                extracted
+                            ));
+                        }
+                    }
+                }
+
+                if window_evidence.is_empty() {
+                    context_for_question(&ctx, trimmed_q, context_budget)
+                } else {
+                    format!(
+                        "{}=== QUESTION-RELEVANT EVIDENCE SCANNED FROM THE ENTIRE TRANSCRIPT ===\n{}\n\n{}",
+                        ctx.header_and_notes,
+                        window_evidence.join("\n\n"),
+                        ctx.participants_footer
+                    )
+                }
+            };
             let prior_turns = conversation_history_text(history.as_deref().unwrap_or(&[]));
             let req = SynthesisRequest {
                 system: "You are UseMemo, a concise local meeting copilot. Have a natural ChatGPT-style conversation. Answer the latest user message directly using only the supplied meeting transcript, notes, and slide OCR. Use the prior conversation for follow-up references such as 'it', 'that', or 'what about them'. Do not merely repeat the summary or emit raw bullet-point extraction unless the user asks for bullets. If the meeting does not contain the answer, say that plainly. Cite exact timestamps inline like [00:12] when they help the user verify the answer.".into(),
