@@ -330,7 +330,7 @@ pub fn gemma4_e4b_gguf() -> ModelFile {
 
 pub fn qwen25_3b_gguf() -> ModelFile {
     ModelFile {
-        filename: "qwen3.5-4b-q4_k_m.gguf".into(),
+        filename: "qwen2.5-3b-instruct-q4_k_m.gguf".into(),
         size_bytes: 2_104_932_768,
         sha256: "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d".into(),
     }
@@ -338,7 +338,7 @@ pub fn qwen25_3b_gguf() -> ModelFile {
 
 pub fn gemma3_4b_gguf() -> ModelFile {
     ModelFile {
-        filename: "google_gemma-4-e4b-it-Q4_K_M.gguf".into(),
+        filename: "google_gemma-3-4b-it-Q4_K_M.gguf".into(),
         size_bytes: 2_489_758_112,
         sha256: "4996030242583a40aa151ff93f49ed787ac8c25e4120c3ae4588b2e2a7d1ae94".into(),
     }
@@ -354,16 +354,16 @@ pub fn qwen3_4b_gguf() -> ModelFile {
 
 fn slm_file_for_repo(repo: &str, default_pro: bool) -> ModelFile {
     match repo {
-        "bartowski/google_gemma-4-e4b-it-GGUF" => gemma3_4b_gguf(),
+        "bartowski/google_gemma-3-4b-it-GGUF" => gemma3_4b_gguf(),
         "bartowski/Qwen_Qwen3-4B-GGUF" => qwen3_4b_gguf(),
-        "unsloth/Qwen3.5-4B-GGUF" => qwen25_3b_gguf(),
+        "Qwen/Qwen2.5-3B-Instruct-GGUF" => qwen25_3b_gguf(),
         "unsloth/Qwen3.5-4B-GGUF" => qwen35_4b_gguf(),
         "unsloth/gemma-4-E2B-it-GGUF" => gemma4_e2b_gguf(),
         "unsloth/gemma-4-E4B-it-GGUF" => gemma4_e4b_gguf(),
         "LiquidAI/LFM2.5-1.2B-Instruct-GGUF" => lfm25_1_2b_gguf(),
         "LiquidAI/LFM2.5-2.6B-GGUF" => lfm25_2_6b_gguf(),
-        _ if default_pro => gemma3_4b_gguf(),
-        _ => qwen25_3b_gguf(),
+        _ if default_pro => gemma4_e4b_gguf(),
+        _ => qwen35_4b_gguf(),
     }
 }
 

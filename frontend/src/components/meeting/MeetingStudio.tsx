@@ -470,6 +470,11 @@ export function MeetingStudio({
             ...meeting.actions.map((a) => `- [${a.done ? "x" : " "}] ${a.task}`),
           ]
         : []),
+      ...(meeting.customSections ?? []).flatMap((section) => [
+        "",
+        `## ${section.label}`,
+        ...section.items.map((item) => `- ${item.text}`),
+      ]),
     ].join("\n");
 
   const transcriptMarkdown = () =>
@@ -481,6 +486,12 @@ export function MeetingStudio({
           `[${formatTimestamp(seg.startMs)}] ${speakerLabel(useWorkspaceStore.getState().speakerLabels, meeting.id, seg.speakerId, seg.speakerLabelRaw || seg.speakerId)}: ${seg.confirmedText || seg.unconfirmedText || ""}`,
       ),
     ].join("\n");
+
+  const plainTextExport = (text: string) =>
+    text
+      .replace(/^#+\s/gm, "")
+      .replace(/^- \[x\] /gm, "- [done] ")
+      .replace(/^- \[ \] /gm, "- [open] ");
 
   const selectedExportText = () =>
     [
@@ -501,9 +512,7 @@ export function MeetingStudio({
     if (!text)
       return pushToast("Nothing selected", "Choose summary or transcript to copy.", "danger");
     try {
-      await navigator.clipboard.writeText(
-        exportFormat === "txt" ? text.replace(/^#+\s/gm, "").replace(/^- \[[ x]\] /gm, "- ") : text,
-      );
+      await navigator.clipboard.writeText(exportFormat === "txt" ? plainTextExport(text) : text);
       pushToast("Copied", "Selected meeting content copied to clipboard.", "success");
     } catch {
       pushToast("Could not copy", "Clipboard access was denied.", "danger");
@@ -515,14 +524,9 @@ export function MeetingStudio({
     if (!text && !exportKinds.includes("audio"))
       return pushToast("Nothing selected", "Choose content to export.", "danger");
     if (text) {
-      const blob = new Blob(
-        [
-          exportFormat === "txt"
-            ? text.replace(/^#+\s/gm, "").replace(/^- \[[ x]\] /gm, "- ")
-            : text,
-        ],
-        { type: "text/plain;charset=utf-8" },
-      );
+      const blob = new Blob([exportFormat === "txt" ? plainTextExport(text) : text], {
+        type: "text/plain;charset=utf-8",
+      });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
       link.download = `${meeting.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-export.${exportFormat}`;
@@ -892,7 +896,7 @@ export function MeetingStudio({
                   <span>Export</span>
                 </button>
                 {exportOpen && (
-                  <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl border border-[var(--glass-border)] bg-[var(--shell-sidebar)] p-3 shadow-xl">
+                  <div className="fixed right-4 top-24 z-50 w-64 rounded-2xl md:absolute md:right-0 md:top-auto md:z-30 md:mt-2 border border-[var(--glass-border)] bg-[var(--shell-sidebar)] p-3 shadow-xl">
                     <div className="space-y-1 text-xs font-medium text-text-primary">
                       {["summary", "transcript", "audio"].map((kind) => (
                         <label

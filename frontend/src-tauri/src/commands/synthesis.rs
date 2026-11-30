@@ -963,7 +963,8 @@ pub async fn ask_assistant(
         let recent = state.db.list_meetings().await.unwrap_or_default();
         let mut lines = Vec::new();
         let mut citations = Vec::new();
-        for meeting in recent.iter().take(8) {
+        let mut total_open = 0usize;
+        for meeting in recent.iter() {
             let items = state
                 .db
                 .list_synthesis_items(&meeting.id)
@@ -972,8 +973,11 @@ pub async fn ask_assistant(
             for item in items
                 .iter()
                 .filter(|item| item.item_type == ITEM_ACTION && !item.is_completed)
-                .take(5)
             {
+                total_open += 1;
+                if lines.len() >= 20 {
+                    continue;
+                }
                 let owner = item.owner.as_deref().unwrap_or("Unassigned");
                 let deadline = item.deadline.as_deref().unwrap_or("Not specified");
                 lines.push(format!(
@@ -986,6 +990,12 @@ pub async fn ask_assistant(
                     seek_ms: None,
                 });
             }
+        }
+        if total_open > lines.len() {
+            lines.push(format!(
+                "…and {} more open follow-ups.",
+                total_open - lines.len()
+            ));
         }
         if !lines.is_empty() {
             return Ok(AssistantResponse {
