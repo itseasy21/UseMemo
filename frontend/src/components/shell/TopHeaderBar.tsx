@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Kbd } from "@/components/ui/Kbd";
 import { BRAND } from "@/generated/brand";
 import type { Meeting } from "@/lib/demo-data";
-import { modKeyPrefix } from "@/lib/platform";
+import { hasMacOverlayTrafficLights, modKeyPrefix } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace";
 
@@ -22,6 +22,7 @@ export function TopHeaderBar({
   showRightToggle?: boolean;
 }) {
   const [modKey, setModKey] = useState("⌘");
+  const [macOverlay, setMacOverlay] = useState(false);
 
   const mobileNavOpen = useWorkspaceStore((state) => state.mobileNavOpen);
   const openMobileNav = useWorkspaceStore((state) => state.openMobileNav);
@@ -34,6 +35,7 @@ export function TopHeaderBar({
 
   useEffect(() => {
     setModKey(modKeyPrefix());
+    setMacOverlay(hasMacOverlayTrafficLights());
   }, []);
 
   return (
@@ -41,6 +43,7 @@ export function TopHeaderBar({
       data-tauri-drag-region
       className={cn(
         "relative z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-[var(--glass-border)] bg-[color-mix(in_oklab,var(--shell-sidebar)_92%,transparent)] px-4 backdrop-blur-2xl",
+        macOverlay && "pl-[86px] sm:pl-[92px]",
       )}
     >
       {/* Left: Brand and mobile navigation */}
