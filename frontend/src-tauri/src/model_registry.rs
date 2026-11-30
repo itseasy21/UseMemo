@@ -288,6 +288,14 @@ pub fn whisper_tiny() -> ModelFile {
     }
 }
 
+pub fn parakeet_unified_en() -> ModelFile {
+    ModelFile {
+        filename: "parakeet-unified-en-0.6b-Q4_K_M.gguf".into(),
+        size_bytes: 477_274_496,
+        sha256: "a8bf3de2b393bd14ead5a858c3748d5e3b07a20fdeabdd3b498fba4f463fa929".into(),
+    }
+}
+
 pub fn lfm25_1_2b_gguf() -> ModelFile {
     ModelFile {
         filename: "LFM2.5-1.2B-Instruct-Q4_K_M.gguf".into(),
@@ -420,6 +428,18 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
             min_ram_gb: 8,
             recommended: high_tier,
             accelerator: asr_accel.into(),
+        },
+        ModelArtifact {
+            id: "parakeet-unified-en".into(),
+            role: ModelRole::Asr,
+            repo: "handy-computer/parakeet-unified-en-0.6b-gguf".into(),
+            files: vec![parakeet_unified_en()],
+            description:
+                "Fast English-only Parakeet Unified ASR with punctuation, capitalization, and low-latency local transcription"
+                    .into(),
+            min_ram_gb: 4,
+            recommended: false,
+            accelerator: "transcribe.cpp · CPU/GPU".into(),
         },
         ModelArtifact {
             id: "qwen3.5-4b".into(),

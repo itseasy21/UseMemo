@@ -747,7 +747,7 @@ fn load_engine(
     preferred: &str,
 ) -> AppResult<Arc<dyn AsrEngine>> {
     let (path, model_id) = installed_asr_model(registry, models_dir, preferred)?;
-    let engine = crate::asr::WhisperEngine::load(&path, model_id)?;
+    let engine = crate::asr::TranscribeCppEngine::load(&path, model_id)?;
     Ok(Arc::new(engine))
 }
 

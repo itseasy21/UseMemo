@@ -73,6 +73,13 @@ const FRIENDLY_NAMES: Record<
       "Fast lightweight multilingual transcription with strong accuracy on everyday hardware.",
     badge: "Lightweight",
   },
+  "parakeet-unified-en": {
+    title: "Parakeet Unified EN",
+    subtitle: "Fast English-only voice recognition",
+    summary:
+      "Very fast English transcription with punctuation and capitalization. Recommended when your meetings are English-only. 477 MB.",
+    badge: "Recommended for English",
+  },
   "qwen3.5-4b": {
     title: "Qwen 3.5 4B",
     subtitle: "Lightweight summaries and chat",
@@ -91,7 +98,8 @@ const FRIENDLY_NAMES: Record<
 
 const DISPLAY_ORDER: Record<string, number> = {
   "whisper-small": 1,
-  "whisper-large-v3-turbo": 2,
+  "parakeet-unified-en": 2,
+  "whisper-large-v3-turbo": 3,
   "qwen3.5-4b": 10,
   "gemma-4-e4b-it": 11,
 };

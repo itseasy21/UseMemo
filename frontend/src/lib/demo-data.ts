@@ -1191,6 +1191,29 @@ export const DEMO_MODELS: DemoModel[] = [
     speedMbps: 0,
   },
   {
+    id: "parakeet-unified-en",
+    name: "Parakeet Unified EN",
+    role: "Speech → text",
+    repo: "handy-computer/parakeet-unified-en-0.6b-gguf",
+    description:
+      "Fast English-only local transcription with punctuation, capitalization, and low-latency inference.",
+    files: [
+      {
+        filename: "parakeet-unified-en-0.6b-Q4_K_M.gguf",
+        sizeBytes: 477_274_496,
+        sha256: "a8bf3de2b393bd14ead5a858c3748d5e3b07a20fdeabdd3b498fba4f463fa929",
+      },
+    ],
+    accelerator: "transcribe.cpp · CPU/GPU",
+    minRamGb: 4,
+    recommended: false,
+    enabled: false,
+    status: "available",
+    verified: false,
+    downloadProgress: 0,
+    speedMbps: 0,
+  },
+  {
     id: "whisper-large-v3-turbo",
     name: "Whisper Large v3 Turbo",
     role: "Speech → text",

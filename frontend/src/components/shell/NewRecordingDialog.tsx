@@ -78,6 +78,8 @@ function friendlyModelLabel(id: string): string {
       return "Whisper Large v3 Turbo (Best)";
     case "whisper-small":
       return "Whisper Small (Accurate)";
+    case "parakeet-unified-en":
+      return "Parakeet Unified EN (English, fast)";
     case "qwen3.5-4b":
       return "Qwen 3.5 4B (Lightweight)";
     case "gemma-4-e4b-it":

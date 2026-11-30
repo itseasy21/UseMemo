@@ -752,7 +752,6 @@ pub async fn ask_assistant(
             };
             let prior_turns = conversation_history_text(history.as_deref().unwrap_or(&[]));
             let grounded_context = if grounded_context.len() > context_budget {
-                let half = context_budget / 2;
                 let keywords: Vec<String> = trimmed_q
                     .to_ascii_lowercase()
                     .split(|c: char| !c.is_alphanumeric())
