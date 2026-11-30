@@ -773,7 +773,25 @@ fn installed_asr_model(
         .into_iter()
         .filter(|artifact| matches!(artifact.role, ModelRole::Asr | ModelRole::FallbackAsr))
         .collect();
-    candidates.sort_by_key(|artifact| u8::from(artifact.id != preferred));
+    candidates.push(ModelArtifact {
+        id: "whisper-tiny".into(),
+        role: ModelRole::FallbackAsr,
+        repo: registry.fallback_asr_repo.clone(),
+        files: vec![whisper_tiny()],
+        description: "Previously installed compact speech model".into(),
+        min_ram_gb: 4,
+        recommended: false,
+        accelerator: "CPU".into(),
+    });
+    candidates.sort_by_key(|artifact| {
+        if artifact.id == preferred {
+            0
+        } else if artifact.id.starts_with("whisper-") {
+            1
+        } else {
+            2
+        }
+    });
 
     for artifact in candidates {
         if !artifact.is_installed(models_dir) {
@@ -783,25 +801,6 @@ fn installed_asr_model(
             continue;
         };
         return Ok((artifact.local_path(models_dir, &file.filename), artifact.id));
-    }
-
-    let legacy_tiny = ModelArtifact {
-        id: "whisper-tiny".into(),
-        role: ModelRole::FallbackAsr,
-        repo: registry.fallback_asr_repo.clone(),
-        files: vec![whisper_tiny()],
-        description: "Previously installed compact speech model".into(),
-        min_ram_gb: 4,
-        recommended: false,
-        accelerator: "CPU".into(),
-    };
-    if legacy_tiny.is_installed(models_dir) {
-        if let Some(file) = legacy_tiny.files.first() {
-            return Ok((
-                legacy_tiny.local_path(models_dir, &file.filename),
-                legacy_tiny.id,
-            ));
-        }
     }
 
     Err(AppError::Asr(
