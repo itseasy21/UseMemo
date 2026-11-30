@@ -30,9 +30,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
     if (stored === "dark" || stored === "light") {
       setTheme(stored);
-    } else if (typeof window.matchMedia === "function") {
-      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      setTheme(prefersDark ? "dark" : DEFAULT_THEME_MODE);
+    } else {
+      setTheme(DEFAULT_THEME_MODE);
     }
 
     const onStorage = (event: StorageEvent) => {

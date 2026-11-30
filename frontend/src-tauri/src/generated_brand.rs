@@ -19,32 +19,32 @@ pub const ENABLE_SLIDE_VISION_OCR: bool = true;
 pub const ENABLE_VOICEPRINT_ENROLLMENT: bool = true;
 pub const ENABLE_GNU_KEYBINDINGS: bool = true;
 
-pub const THEME_DEFAULT_MODE: &str = "dark";
+pub const THEME_DEFAULT_MODE: &str = "light";
 pub const THEME_RADIUS: &str = "0.625rem";
 pub const FONT_SANS: &str = "Inter, system-ui, sans-serif";
 pub const FONT_MONO: &str = "JetBrains Mono, monospace";
 
 pub const THEME_DARK: &[(&str, &str)] = &[
-    ("bgPrimary", "oklch(0.14 0.01 255)"),
-    ("bgElevated", "oklch(0.18 0.012 255)"),
-    ("bgGlass", "oklch(0.18 0.012 255 / 0.78)"),
-    ("borderSubtle", "oklch(0.26 0.015 255)"),
-    ("textPrimary", "oklch(0.96 0.005 255)"),
-    ("textMuted", "oklch(0.68 0.012 255)"),
-    ("accentPrimary", "oklch(0.72 0.16 165)"),
-    ("accentSecondary", "oklch(0.68 0.15 250)"),
+    ("bgPrimary", "oklch(0.19 0.008 260)"),
+    ("bgElevated", "oklch(0.23 0.01 260)"),
+    ("bgGlass", "oklch(0.23 0.01 260 / 0.84)"),
+    ("borderSubtle", "oklch(0.31 0.012 260)"),
+    ("textPrimary", "oklch(0.95 0.005 260)"),
+    ("textMuted", "oklch(0.72 0.012 260)"),
+    ("accentPrimary", "oklch(0.74 0.12 185)"),
+    ("accentSecondary", "oklch(0.70 0.12 245)"),
     ("recordingPulse", "oklch(0.65 0.22 25)"),
 ];
 
 pub const THEME_LIGHT: &[(&str, &str)] = &[
-    ("bgPrimary", "oklch(0.985 0.003 85)"),
+    ("bgPrimary", "oklch(0.985 0.002 95)"),
     ("bgElevated", "oklch(1.0 0.0 0)"),
-    ("bgGlass", "oklch(1.0 0.0 0 / 0.82)"),
-    ("borderSubtle", "oklch(0.90 0.008 85)"),
-    ("textPrimary", "oklch(0.18 0.01 255)"),
-    ("textMuted", "oklch(0.52 0.012 255)"),
-    ("accentPrimary", "oklch(0.55 0.17 165)"),
-    ("accentSecondary", "oklch(0.52 0.16 250)"),
+    ("bgGlass", "oklch(1.0 0.0 0 / 0.86)"),
+    ("borderSubtle", "oklch(0.91 0.005 95)"),
+    ("textPrimary", "oklch(0.20 0.015 260)"),
+    ("textMuted", "oklch(0.50 0.015 260)"),
+    ("accentPrimary", "oklch(0.58 0.14 185)"),
+    ("accentSecondary", "oklch(0.56 0.13 245)"),
     ("recordingPulse", "oklch(0.58 0.22 25)"),
 ];
 

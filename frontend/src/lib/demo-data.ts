@@ -1168,12 +1168,35 @@ export const DEMO_HARDWARE = {
 
 export const DEMO_MODELS: DemoModel[] = [
   {
+    id: "whisper-small",
+    name: "Whisper Small",
+    role: "Speech → text",
+    repo: MODEL_REGISTRY.defaultAsrRepo,
+    description:
+      "Lightweight quantized Whisper with strong multilingual accuracy and fast local transcription.",
+    files: [
+      {
+        filename: "ggml-small-q5_1.bin",
+        sizeBytes: 190_085_487,
+        sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
+      },
+    ],
+    accelerator: "CPU · NEON / AVX2",
+    minRamGb: 4,
+    recommended: true,
+    enabled: true,
+    status: "installed",
+    verified: true,
+    downloadProgress: 100,
+    speedMbps: 0,
+  },
+  {
     id: "whisper-large-v3-turbo",
     name: "Whisper Large v3 Turbo",
     role: "Speech → text",
     repo: MODEL_REGISTRY.defaultAsrRepo,
     description:
-      "Quantized Whisper Large v3 Turbo (99 languages), studio-grade accuracy at 8x speed on Metal GPU.",
+      "Best-quality quantized Whisper model for difficult audio, accents, and overlapping speakers.",
     files: [
       {
         filename: "ggml-large-v3-turbo-q5_0.bin",
@@ -1191,173 +1214,12 @@ export const DEMO_MODELS: DemoModel[] = [
     speedMbps: 0,
   },
   {
-    id: "whisper-small",
-    name: "Whisper Small",
-    role: "Speech → text",
-    repo: MODEL_REGISTRY.defaultAsrRepo,
-    description:
-      "Quantized Whisper small, 99 languages, CPU inference through whisper.cpp. Fully on-device.",
-    files: [
-      {
-        filename: "ggml-small-q5_1.bin",
-        sizeBytes: 190_085_487,
-        sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
-      },
-    ],
-    accelerator: "CPU · NEON / AVX2",
-    minRamGb: 8,
-    recommended: true,
-    enabled: true,
-    status: "installed",
-    verified: true,
-    downloadProgress: 100,
-    speedMbps: 0,
-  },
-  {
-    id: "whisper-tiny",
-    name: "Whisper Tiny",
-    role: "Fallback speech → text",
-    repo: MODEL_REGISTRY.fallbackAsrRepo,
-    description:
-      "Quantized Whisper tiny, 99 languages, ultra-low RAM fallback for constrained hosts.",
-    files: [
-      {
-        filename: "ggml-tiny-q5_1.bin",
-        sizeBytes: 32_152_673,
-        sha256: "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7",
-      },
-    ],
-    accelerator: "XNNPACK CPU",
-    minRamGb: 4,
-    recommended: false,
-    enabled: false,
-    status: "available",
-    verified: false,
-    downloadProgress: 0,
-    speedMbps: 0,
-  },
-  {
-    id: "qwen3.5-4b",
-    name: "Qwen 3.5 4B",
-    role: "Synthesis SLM",
-    repo: "unsloth/Qwen3.5-4B-GGUF",
-    description:
-      "Next-gen Qwen 3.5 4B (hybrid Gated DeltaNet), superior JSON extraction & grounded Q&A for devices with 8 GB+ RAM.",
-    files: [
-      {
-        filename: "Qwen3.5-4B-Q4_K_M.gguf",
-        sizeBytes: 2_740_937_888,
-        sha256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
-      },
-    ],
-    accelerator: "Metal GPU / llama.cpp",
-    minRamGb: 8,
-    recommended: false,
-    enabled: false,
-    status: "available",
-    verified: false,
-    downloadProgress: 0,
-    speedMbps: 0,
-  },
-  {
-    id: "gemma-4-e2b-it",
-    name: "Gemma 4 E2B",
-    role: "Synthesis SLM",
-    repo: "unsloth/gemma-4-E2B-it-GGUF",
-    description:
-      "Google Gemma 4 Effective-2B (Per-Layer Embeddings), 4B-class reasoning with 2B active memory for devices with 8 GB+ RAM.",
-    files: [
-      {
-        filename: "gemma-4-E2B-it-Q4_K_M.gguf",
-        sizeBytes: 3_106_738_272,
-        sha256: "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8",
-      },
-    ],
-    accelerator: "Metal GPU / llama.cpp",
-    minRamGb: 8,
-    recommended: false,
-    enabled: false,
-    status: "available",
-    verified: false,
-    downloadProgress: 0,
-    speedMbps: 0,
-  },
-  {
-    id: "gemma-4-e4b-it",
-    name: "Gemma 4 E4B",
-    role: "Pro synthesis SLM",
-    repo: "unsloth/gemma-4-E4B-it-GGUF",
-    description:
-      "Google Gemma 4 Effective-4B, 128k context flagship on-device reasoning for devices with 16 GB+ RAM.",
-    files: [
-      {
-        filename: "gemma-4-E4B-it-Q4_K_M.gguf",
-        sizeBytes: 4_977_171_584,
-        sha256: "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87",
-      },
-    ],
-    accelerator: "Metal GPU / llama.cpp",
-    minRamGb: 16,
-    recommended: false,
-    enabled: false,
-    status: "available",
-    verified: false,
-    downloadProgress: 0,
-    speedMbps: 0,
-  },
-  {
-    id: "lfm2.5-1.2b-instruct",
-    name: "LiquidAI LFM 2.5 1.2B",
-    role: "Synthesis SLM",
-    repo: "LiquidAI/LFM2.5-1.2B-Instruct-GGUF",
-    description:
-      "LiquidAI LFM 2.5 1.2B Instruct (697 MB), ultra-fast state-space hybrid with minimal RAM usage for devices with 4–8 GB RAM.",
-    files: [
-      {
-        filename: "LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
-        sizeBytes: 730_895_168,
-        sha256: "b1b3de114215d9507409a662a501a631095a479a419584e8a2ded6304b19b4f5",
-      },
-    ],
-    accelerator: "Metal GPU / llama.cpp",
-    minRamGb: 4,
-    recommended: false,
-    enabled: false,
-    status: "available",
-    verified: false,
-    downloadProgress: 0,
-    speedMbps: 0,
-  },
-  {
-    id: "lfm2.5-2.6b-instruct",
-    name: "LiquidAI LFM 2.5 2.6B",
-    role: "Synthesis SLM",
-    repo: "LiquidAI/LFM2.5-2.6B-GGUF",
-    description:
-      "LiquidAI LFM 2.5 2.6B (1.56 GB), high-throughput Liquid Foundation Model for devices with 8–16 GB RAM.",
-    files: [
-      {
-        filename: "LFM2.5-2.6B-Q4_K_M.gguf",
-        sizeBytes: 1_674_455_040,
-        sha256: "02a8b7e17487d326e46d68ce0ba24211e1b80a14c4cd0597fa73c1cd697f52ed",
-      },
-    ],
-    accelerator: "Metal GPU / llama.cpp",
-    minRamGb: 8,
-    recommended: false,
-    enabled: false,
-    status: "available",
-    verified: false,
-    downloadProgress: 0,
-    speedMbps: 0,
-  },
-  {
     id: "qwen2.5-3b-instruct",
     name: "Qwen 2.5 3B Instruct",
     role: "Synthesis SLM",
     repo: MODEL_REGISTRY.defaultSlmRepo,
     description:
-      "Q4_K_M GGUF, 16k–32k context, structured JSON synthesis for 8–15 GB systems. Runs in-process via llama.cpp.",
+      "Lightweight local LLM for fast grounded summaries, action items, and conversational transcript Q&A.",
     files: [
       {
         filename: "qwen2.5-3b-instruct-q4_k_m.gguf",
@@ -1365,13 +1227,13 @@ export const DEMO_MODELS: DemoModel[] = [
         sha256: "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
       },
     ],
-    accelerator: "Metal GPU / llama.cpp",
+    accelerator: "llama.cpp · Metal / SIMD",
     minRamGb: 8,
-    recommended: false,
-    enabled: false,
-    status: "available",
-    verified: false,
-    downloadProgress: 0,
+    recommended: true,
+    enabled: true,
+    status: "installed",
+    verified: true,
+    downloadProgress: 100,
     speedMbps: 0,
   },
   {
@@ -1380,7 +1242,7 @@ export const DEMO_MODELS: DemoModel[] = [
     role: "Pro synthesis SLM",
     repo: MODEL_REGISTRY.proSlmRepo,
     description:
-      "Higher-reasoning Q4_K_M GGUF SLM for 16 GB+ hosts. Selected automatically on this machine's high hardware tier.",
+      "Best-quality local LLM for deeper multi-speaker reasoning, summaries, and conversational Q&A.",
     files: [
       {
         filename: "google_gemma-3-4b-it-Q4_K_M.gguf",
@@ -1388,13 +1250,13 @@ export const DEMO_MODELS: DemoModel[] = [
         sha256: "4996030242583a40aa151ff93f49ed787ac8c25e4120c3ae4588b2e2a7d1ae94",
       },
     ],
-    accelerator: "Metal GPU / llama.cpp",
+    accelerator: "llama.cpp · Metal / SIMD",
     minRamGb: 16,
-    recommended: true,
-    enabled: true,
-    status: "installed",
-    verified: true,
-    downloadProgress: 100,
+    recommended: false,
+    enabled: false,
+    status: "available",
+    verified: false,
+    downloadProgress: 0,
     speedMbps: 0,
   },
 ];

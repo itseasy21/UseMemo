@@ -4,7 +4,7 @@ use std::sync::Mutex as StdMutex;
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::brand::Brand;
@@ -97,6 +97,124 @@ pub struct AssistantResponse {
     pub answer: String,
     pub engine_id: String,
     pub citations: Vec<AssistantCitation>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssistantChatTurn {
+    pub role: String,
+    pub text: String,
+}
+
+fn conversation_history_text(history: &[AssistantChatTurn]) -> String {
+    if history.is_empty() {
+        return "(start of conversation)".to_string();
+    }
+    history
+        .iter()
+        .rev()
+        .take(12)
+        .rev()
+        .filter(|turn| !turn.text.trim().is_empty())
+        .map(|turn| {
+            let role = if turn.role == "assistant" {
+                "Assistant"
+            } else {
+                "User"
+            };
+            format!("{role}: {}", turn.text.trim())
+        })
+        .collect::<Vec<_>>()
+        .join(
+            "
+",
+        )
+}
+
+/// Keep the complete transcript whenever it fits the local context window. For
+/// very long meetings, preserve the opening, the ending, and the turns most
+/// relevant to the current question instead of silently failing generation.
+fn context_for_question(
+    base: &crate::synthesis::context::SynthesisContext,
+    question: &str,
+    max_chars: usize,
+) -> String {
+    if base.text.len() <= max_chars {
+        return base.text.clone();
+    }
+
+    let keywords: Vec<String> = question
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| word.len() > 2)
+        .map(str::to_string)
+        .collect();
+    let mut scored: Vec<(usize, usize, &String)> = base
+        .transcript_lines
+        .iter()
+        .enumerate()
+        .map(|(idx, line)| {
+            let lower = line.to_ascii_lowercase();
+            let score = keywords
+                .iter()
+                .filter(|word| lower.contains(word.as_str()))
+                .count();
+            (score, idx, line)
+        })
+        .collect();
+    scored.sort_by_key(|(score, idx, _)| (usize::MAX - score, *idx));
+
+    let fixed_len = base.header_and_notes.len() + base.participants_footer.len() + 512;
+    let budget = max_chars.saturating_sub(fixed_len).max(2_048);
+    let mut chosen: Vec<(usize, String)> = Vec::new();
+    let mut used = 0usize;
+
+    // Always anchor the conversation with its opening and closing turns.
+    for idx in [
+        0usize,
+        1,
+        base.transcript_lines.len().saturating_sub(2),
+        base.transcript_lines.len().saturating_sub(1),
+    ] {
+        if let Some(line) = base.transcript_lines.get(idx) {
+            if chosen.iter().any(|(existing, _)| *existing == idx) || used + line.len() > budget {
+                continue;
+            }
+            used += line.len() + 1;
+            chosen.push((idx, line.clone()));
+        }
+    }
+
+    for (score, idx, line) in scored {
+        if score == 0 && chosen.len() > 10 {
+            break;
+        }
+        if chosen.iter().any(|(existing, _)| *existing == idx) || used + line.len() > budget {
+            continue;
+        }
+        used += line.len() + 1;
+        chosen.push((idx, line.clone()));
+        if used >= budget {
+            break;
+        }
+    }
+
+    chosen.sort_by_key(|(idx, _)| *idx);
+    let transcript = chosen
+        .into_iter()
+        .map(|(_, line)| line)
+        .collect::<Vec<_>>()
+        .join(
+            "
+",
+        );
+    format!(
+        "{}=== DIARIZED MEETING TRANSCRIPT (condensed for the local context window; opening, ending, and question-relevant turns preserved) ===
+{}
+
+{}",
+        base.header_and_notes, transcript, base.participants_footer
+    )
 }
 
 /// Build deterministic, verifier-compliant extractive synthesis items from the
@@ -512,17 +630,16 @@ pub async fn ask_assistant(
     state: State<'_, AppState>,
     question: String,
     meeting_id: Option<String>,
+    history: Option<Vec<AssistantChatTurn>>,
 ) -> AppResult<AssistantResponse> {
     let trimmed_q = question.trim();
     if trimmed_q.is_empty() {
         return Err(AppError::Invalid("Question must not be empty.".into()));
     }
 
-    // Resolve the active or newly-discovered on-device LLM engine if installed.
-    let engine = resolve_active_engine(&state, &state.brand, None).await;
-
     if let Some(mid) = meeting_id.filter(|s| !s.trim().is_empty()) {
         let meeting = state.db.get_meeting(&mid).await?;
+        let engine = resolve_active_engine(&state, &state.brand, Some(&meeting.slm_model_id)).await;
         let notes = state.db.list_note_blocks(&mid).await?;
         let transcript = state.db.list_transcript(&mid).await?;
         let screenshots = state.db.list_screenshots(&mid).await?;
@@ -571,20 +688,32 @@ pub async fn ask_assistant(
             && (!transcript.is_empty() || !notes.is_empty() || !screenshots.is_empty())
         {
             let ctx = build_context(&meeting, &notes, &transcript, &screenshots, &speakers);
+            let context_budget = if state.hardware.tier == crate::model_registry::HardwareTier::High
+            {
+                36_000
+            } else {
+                20_000
+            };
+            let grounded_context = context_for_question(&ctx, trimmed_q, context_budget);
+            let prior_turns = conversation_history_text(history.as_deref().unwrap_or(&[]));
             let req = SynthesisRequest {
-                system: "You are a helpful, concise on-device meeting assistant. Answer the user's question directly and accurately using ONLY the provided meeting transcript, notes, and slide OCR text. Cite timestamps like [00:12] when referencing spoken statements.".into(),
+                system: "You are UseMemo, a concise local meeting copilot. Have a natural ChatGPT-style conversation. Answer the latest user message directly using only the supplied meeting transcript, notes, and slide OCR. Use the prior conversation for follow-up references such as 'it', 'that', or 'what about them'. Do not merely repeat the summary or emit raw bullet-point extraction unless the user asks for bullets. If the meeting does not contain the answer, say that plainly. Cite exact timestamps inline like [00:12] when they help the user verify the answer.".into(),
                 user: format!(
-                    "Meeting: {}\n\n{}\n\nUser Question: {}",
-                    meeting.title, ctx.text, trimmed_q
+                    "Meeting: {}\n\n{}\n\n=== CONVERSATION SO FAR ===\n{}\n\nLatest user message: {}\n\nWrite the assistant's next reply:",
+                    meeting.title, grounded_context, prior_turns, trimmed_q
                 ),
-                temperature: 0.2,
+                temperature: 0.35,
                 top_p: 0.9,
                 top_k: 40,
-                max_output_tokens: 512,
+                max_output_tokens: 768,
                 grammar: None,
             };
             if let Ok(raw_reply) = engine.generate(req).await {
-                let cleaned = raw_reply.trim();
+                let cleaned = raw_reply
+                    .trim()
+                    .trim_start_matches("Assistant:")
+                    .trim_start_matches("assistant:")
+                    .trim();
                 if !cleaned.is_empty() {
                     return Ok(AssistantResponse {
                         answer: cleaned.to_string(),

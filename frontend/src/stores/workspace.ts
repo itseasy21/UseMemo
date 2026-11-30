@@ -74,7 +74,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   theme: DEFAULT_THEME_MODE,
   toasts: [],
   speakerLabels: {},
-  selectedModelId: "qwen3.5-4b",
+  selectedModelId: "qwen2.5-3b-instruct",
   selectedAsrModelId: "whisper-small",
   selectedMicrophone: "",
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),

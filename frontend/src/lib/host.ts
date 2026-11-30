@@ -609,10 +609,20 @@ export function synthesisContextPreview(meetingId: string) {
   return invokeHost<string>("synthesis_context_preview", { meetingId });
 }
 
-export function askAssistant(question: string, meetingId?: string | null) {
+export type AssistantChatTurnInput = {
+  role: "user" | "assistant";
+  text: string;
+};
+
+export function askAssistant(
+  question: string,
+  meetingId?: string | null,
+  history: AssistantChatTurnInput[] = [],
+) {
   return invokeHost<AssistantResponseRecord>("ask_assistant", {
     question,
     meetingId: meetingId ?? null,
+    history,
   });
 }
 

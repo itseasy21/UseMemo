@@ -61,79 +61,38 @@ const FRIENDLY_NAMES: Record<
 > = {
   "whisper-large-v3-turbo": {
     title: "Whisper Large v3 Turbo",
-    subtitle: "Studio-grade voice recognition · 8× faster",
+    subtitle: "Best-quality voice recognition",
     summary:
-      "Flagship 99-language speech model quantized for Apple Silicon Metal GPU (547 MB) with near-zero word error rate.",
-    badge: "Best Accuracy",
+      "Most accurate local transcription for difficult audio, accents, and multi-speaker meetings. 574 MB.",
+    badge: "Best quality",
   },
   "whisper-small": {
     title: "Whisper Small",
-    subtitle: "Balanced voice recognition",
-    summary: "Best balance of speed and accuracy across 99 languages with speaker turn alignment.",
-  },
-  "whisper-tiny": {
-    title: "Whisper Tiny",
-    subtitle: "Ultra-fast voice recognition",
-    summary: "Lightweight 31 MB model for instant transcription and 4 GB memory devices.",
-  },
-  "qwen3.5-4b": {
-    title: "Qwen 3.5 4B",
-    subtitle: "Next-Gen 8 GB+ Flagship · Gated DeltaNet",
-    summary:
-      "Outperforms Qwen 2.5 7B on structured JSON summaries, action items, and grounded Q&A while running fast in 8 GB RAM.",
-    badge: "Best for 8–16 GB",
-  },
-  "gemma-4-e2b-it": {
-    title: "Gemma 4 E2B",
-    subtitle: "Google Effective-2B · Low-RAM Reasoning",
-    summary:
-      "Per-Layer Embedding architecture delivering 4B-class meeting synthesis with a 2B active memory footprint on devices with 8 GB+ RAM.",
-    badge: "New · Gemma 4",
-  },
-  "gemma-4-e4b-it": {
-    title: "Gemma 4 E4B",
-    subtitle: "Google Effective-4B · 128k Pro Context",
-    summary:
-      "Flagship on-device Gemma 4 model for deep multi-speaker reasoning, executive briefs, and clinical SOAP notes on devices with 16 GB+ RAM.",
-    badge: "Best for 16 GB+",
-  },
-  "lfm2.5-1.2b-instruct": {
-    title: "LiquidAI LFM 2.5 1.2B",
-    subtitle: "Ultra-Fast State-Space Hybrid · 697 MB",
-    summary:
-      "Liquid Foundation Model with 3× lower memory bandwidth than standard Transformers for fast summaries on devices with 8 GB+ RAM.",
-    badge: "Ultra-Light",
-  },
-  "lfm2.5-2.6b-instruct": {
-    title: "LiquidAI LFM 2.5 2.6B",
-    subtitle: "High-Throughput Liquid Model · 1.56 GB",
-    summary:
-      "Stronger 2.6B Liquid Foundation Model combining rapid token generation with a compact 1.56 GB footprint for devices with 8–16 GB RAM.",
-    badge: "Low Memory",
+    subtitle: "Lightweight voice recognition",
+    summary: "Fast 190 MB multilingual transcription with strong accuracy on everyday hardware.",
+    badge: "Lightweight",
   },
   "qwen2.5-3b-instruct": {
     title: "Qwen 2.5 3B",
-    subtitle: "Classic 3B meeting summaries",
-    summary: "Generates grounded executive summaries, decisions, and tasks with source citations.",
+    subtitle: "Lightweight summaries and chat",
+    summary:
+      "Fast local LLM for grounded summaries, action items, and conversational transcript Q&A.",
+    badge: "Lightweight",
   },
   "gemma-3-4b-it": {
     title: "Gemma 3 4B",
-    subtitle: "Classic 4B pro notes",
-    summary: "Higher-capacity model for detailed synthesis and complex multi-speaker meetings.",
+    subtitle: "Best-quality summaries and chat",
+    summary:
+      "Higher-quality local reasoning for complex multi-speaker meetings and nuanced follow-up questions.",
+    badge: "Best quality",
   },
 };
 
 const DISPLAY_ORDER: Record<string, number> = {
-  "whisper-large-v3-turbo": 1,
-  "whisper-small": 2,
-  "whisper-tiny": 3,
-  "qwen3.5-4b": 10,
-  "gemma-4-e2b-it": 11,
-  "lfm2.5-1.2b-instruct": 12,
-  "lfm2.5-2.6b-instruct": 13,
-  "gemma-4-e4b-it": 14,
-  "qwen2.5-3b-instruct": 15,
-  "gemma-3-4b-it": 16,
+  "whisper-small": 1,
+  "whisper-large-v3-turbo": 2,
+  "qwen2.5-3b-instruct": 10,
+  "gemma-3-4b-it": 11,
 };
 
 function formatModelDisplayName(id: string): string {
@@ -568,8 +527,8 @@ export function ModelManager() {
               AI Models
             </h1>
             <p className="mt-1.5 max-w-[540px] text-[13.5px] leading-6 text-text-muted">
-              Download once to transcribe audio and generate grounded meeting summaries completely
-              offline.
+              Download once to transcribe audio, generate summaries, and chat with your meetings
+              completely offline.
             </p>
           </div>
 
@@ -644,10 +603,10 @@ export function ModelManager() {
                 className="flex items-center gap-2 text-[15px] font-semibold tracking-[-0.01em] text-text-primary"
               >
                 <Sparkles className="size-4 text-accent-secondary" aria-hidden="true" />
-                Meeting Summaries &amp; Action Items
+                Summaries, Chat &amp; Action Items
               </h2>
               <p className="mt-0.5 text-xs text-text-muted">
-                Synthesizes notes, decisions, and tasks with clickable source citations.
+                Powers summaries, action items, and conversational transcript Q&A.
               </p>
             </div>
           </div>

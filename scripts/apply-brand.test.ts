@@ -29,7 +29,7 @@ test("base manifest is valid and branded for the default product", () => {
   assert.equal(base.brandId, "use-memo");
   assert.equal(base.productName, "UseMemo");
   assert.equal(base.bundleIdentifier, "org.gnu.usememo");
-  assert.equal(base.theme.defaultMode, "dark");
+  assert.equal(base.theme.defaultMode, "light");
 });
 
 test("profile overlay deep-merges theme and feature maps while replacing scalars", () => {
