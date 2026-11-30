@@ -2,6 +2,11 @@ name: package
 
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref or SHA to check out (defaults to the triggering ref)
+        required: false
+        type: string
   workflow_call:
     inputs:
       ref:
