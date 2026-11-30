@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 
 use crate::asr::engine::{
-    clean_text, is_silent, vad_block_ranges, AsrEngine, AsrOptions, BLOCK_MS,
+    clean_text, is_silent, vad_block_ranges, AsrEngine, AsrOptions, AsrSegment, AsrWord, BLOCK_MS,
 };
 use crate::audio::AudioChannel;
 use crate::error::{AppError, AppResult};
@@ -277,7 +277,14 @@ async fn run(
                 .await
                 .map_err(|error| AppError::Asr(format!("inference task failed: {error}")))??;
 
-                for segment in segments {
+                for segment in segments.iter().flat_map(|segment| {
+                    split_at_speaker_turns(
+                        segment,
+                        track.channel,
+                        diarization.as_ref(),
+                        block_track_ms,
+                    )
+                }) {
                     let Some(text) = clean_text(&segment.text) else {
                         continue;
                     };
@@ -543,6 +550,86 @@ fn build_initial_prompt(title: &str, speakers: &[Speaker]) -> Option<String> {
     }
     let joined = parts.join(" ");
     Some(joined.chars().take(240).collect())
+}
+
+fn append_word_text(out: &mut String, word: &str) {
+    let word = word.trim();
+    if word.is_empty() {
+        return;
+    }
+    if out.is_empty() {
+        out.push_str(word);
+        return;
+    }
+    let no_leading_space =
+        word.chars().next().is_some_and(|c| {
+            matches!(c, '.' | ',' | '!' | '?' | ';' | ':' | '%' | ')' | ']' | '}')
+        }) || out.ends_with(['(', '[', '{']);
+    if !no_leading_space {
+        out.push(' ');
+    }
+    out.push_str(word);
+}
+
+fn words_piece(words: &[&AsrWord]) -> Option<AsrSegment> {
+    let first = words.first()?;
+    let last = words.last()?;
+    let mut text = String::new();
+    for word in words {
+        append_word_text(&mut text, &word.text);
+    }
+    if text.is_empty() {
+        return None;
+    }
+    Some(AsrSegment {
+        start_ms: first.start_ms,
+        end_ms: last.end_ms.max(first.start_ms),
+        text,
+        words: words.iter().map(|word| (*word).clone()).collect(),
+    })
+}
+
+fn split_at_speaker_turns(
+    segment: &AsrSegment,
+    channel: AudioChannel,
+    diarization: Option<&Diarization>,
+    block_track_ms: i64,
+) -> Vec<AsrSegment> {
+    let Some(diarization) = diarization else {
+        return vec![segment.clone()];
+    };
+    if channel != AudioChannel::System || diarization.speakers <= 1 || segment.words.len() < 2 {
+        return vec![segment.clone()];
+    }
+
+    let mut pieces = Vec::new();
+    let mut current_speaker: Option<usize> = None;
+    let mut current_words: Vec<&AsrWord> = Vec::new();
+
+    for word in &segment.words {
+        let track_start = block_track_ms + word.start_ms;
+        let track_end = block_track_ms + word.end_ms;
+        let speaker = speaker_at(&diarization.turns, track_start, track_end)
+            .or(current_speaker)
+            .unwrap_or(0);
+        if current_speaker.is_some_and(|current| current != speaker) {
+            if let Some(piece) = words_piece(&current_words) {
+                pieces.push(piece);
+            }
+            current_words.clear();
+        }
+        current_speaker = Some(speaker);
+        current_words.push(word);
+    }
+    if let Some(piece) = words_piece(&current_words) {
+        pieces.push(piece);
+    }
+
+    if pieces.len() <= 1 {
+        vec![segment.clone()]
+    } else {
+        pieces
+    }
 }
 
 fn label_for(
@@ -900,6 +987,55 @@ mod tests {
         assert_eq!(value["skippedBlocks"], 1);
         assert_eq!(value["channels"], 2);
         assert_eq!(value["speakerCount"], 3);
+    }
+
+    #[test]
+    fn word_timings_split_system_segments_at_speaker_turns() {
+        let words = [
+            (1_000, 1_300, "hello"),
+            (1_300, 1_700, "there"),
+            (2_000, 2_300, "speaker"),
+            (2_300, 2_600, "two"),
+        ]
+        .into_iter()
+        .map(|(start_ms, end_ms, text)| AsrWord {
+            start_ms,
+            end_ms,
+            text: text.into(),
+        })
+        .collect();
+        let segment = AsrSegment {
+            start_ms: 1_000,
+            end_ms: 2_600,
+            text: "hello there speaker two".into(),
+            words,
+        };
+        let diarization = Diarization {
+            turns: vec![
+                memo_diarize::SpeakerTurn {
+                    start_ms: 10_500,
+                    end_ms: 11_800,
+                    speaker: 1,
+                },
+                memo_diarize::SpeakerTurn {
+                    start_ms: 11_900,
+                    end_ms: 12_800,
+                    speaker: 2,
+                },
+            ],
+            speakers: 2,
+            speech_ms: 2_300,
+            windows: 2,
+        };
+
+        let pieces =
+            split_at_speaker_turns(&segment, AudioChannel::System, Some(&diarization), 10_000);
+
+        assert_eq!(pieces.len(), 2);
+        assert_eq!(pieces[0].text, "hello there");
+        assert_eq!(pieces[1].text, "speaker two");
+        assert_eq!(pieces[0].start_ms, 1_000);
+        assert_eq!(pieces[1].start_ms, 2_000);
     }
 
     fn segment(start_ms: i64, channel: &str) -> NewTranscriptSegment {

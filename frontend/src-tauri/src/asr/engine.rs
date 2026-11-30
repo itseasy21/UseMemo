@@ -13,6 +13,15 @@ pub const BLOCK_MS: i64 = 30_000;
 /// available on a laptop CPU.
 pub const SILENCE_DBFS: f32 = -55.0;
 
+/// One recognized word, relative to the start of the decoded block.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AsrWord {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub text: String,
+}
+
 /// One recognized utterance, relative to the start of the decoded block.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,6 +29,8 @@ pub struct AsrSegment {
     pub start_ms: i64,
     pub end_ms: i64,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<AsrWord>,
 }
 
 /// Per-window decoding options passed to an [`AsrEngine`].

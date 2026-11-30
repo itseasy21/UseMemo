@@ -7,7 +7,7 @@ use transcribe_cpp::{
     Model, RunExtension, RunOptions, Session, SessionOptions, TimestampKind, WhisperRunOptions,
 };
 
-use crate::asr::engine::{AsrEngine, AsrOptions, AsrSegment};
+use crate::asr::engine::{AsrEngine, AsrOptions, AsrSegment, AsrWord};
 use crate::error::{AppError, AppResult};
 
 pub struct TranscribeCppEngine {
@@ -92,7 +92,7 @@ impl AsrEngine for TranscribeCppEngine {
         }
 
         let mut run_options = RunOptions {
-            timestamps: TimestampKind::Segment,
+            timestamps: TimestampKind::Word,
             ..RunOptions::default()
         };
         if self.is_whisper {
@@ -127,15 +127,27 @@ impl AsrEngine for TranscribeCppEngine {
         let mut segments = transcript
             .segments
             .iter()
-            .filter_map(|segment| {
+            .enumerate()
+            .filter_map(|(index, segment)| {
                 let text = segment.text.trim();
                 if text.is_empty() {
                     return None;
                 }
+                let words = transcript
+                    .words
+                    .iter()
+                    .filter(|word| word.seg_index == index as i32)
+                    .map(|word| AsrWord {
+                        start_ms: word.t0_ms,
+                        end_ms: word.t1_ms.max(word.t0_ms),
+                        text: word.text.clone(),
+                    })
+                    .collect();
                 Some(AsrSegment {
                     start_ms: segment.t0_ms,
                     end_ms: segment.t1_ms.max(segment.t0_ms),
                     text: text.to_string(),
+                    words,
                 })
             })
             .collect::<Vec<_>>();
@@ -146,6 +158,7 @@ impl AsrEngine for TranscribeCppEngine {
                 start_ms: 0,
                 end_ms,
                 text: transcript.text.trim().to_string(),
+                words: Vec::new(),
             });
         }
 
