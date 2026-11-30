@@ -486,6 +486,51 @@ pub fn artifact_for_role(
         .ok_or_else(|| AppError::NotFound(format!("model artifact for role {selected:?}")))
 }
 
+fn legacy_slm_artifacts() -> Vec<ModelArtifact> {
+    let make = |id: &str, role: ModelRole, repo: &str, file: ModelFile| ModelArtifact {
+        id: id.into(),
+        role,
+        repo: repo.into(),
+        files: vec![file],
+        description: "Previously installed compatible local model".into(),
+        min_ram_gb: 8,
+        recommended: false,
+        accelerator: "llama.cpp".into(),
+    };
+    vec![
+        make(
+            "qwen3.5-4b",
+            ModelRole::Slm,
+            "unsloth/Qwen3.5-4B-GGUF",
+            qwen35_4b_gguf(),
+        ),
+        make(
+            "gemma-4-e2b-it",
+            ModelRole::Slm,
+            "unsloth/gemma-4-E2B-it-GGUF",
+            gemma4_e2b_gguf(),
+        ),
+        make(
+            "gemma-4-e4b-it",
+            ModelRole::ProSlm,
+            "unsloth/gemma-4-E4B-it-GGUF",
+            gemma4_e4b_gguf(),
+        ),
+        make(
+            "lfm2.5-1.2b-instruct",
+            ModelRole::Slm,
+            "LiquidAI/LFM2.5-1.2B-Instruct-GGUF",
+            lfm25_1_2b_gguf(),
+        ),
+        make(
+            "lfm2.5-2.6b-instruct",
+            ModelRole::Slm,
+            "LiquidAI/LFM2.5-2.6B-GGUF",
+            lfm25_2_6b_gguf(),
+        ),
+    ]
+}
+
 /// Find the best installed synthesis artifact, preferring `preferred_id` if given,
 /// then tier-recommended SLM, then any installed SLM.
 pub fn installed_slm_artifact(
@@ -494,11 +539,16 @@ pub fn installed_slm_artifact(
     hardware: &HardwareProfile,
     preferred_id: Option<&str>,
 ) -> Option<ModelArtifact> {
-    let slms: Vec<ModelArtifact> = catalog(registry, hardware)
+    let mut slms: Vec<ModelArtifact> = catalog(registry, hardware)
         .into_iter()
         .filter(|a| matches!(a.role, ModelRole::Slm | ModelRole::ProSlm))
         .filter(|a| a.is_installed(models_dir))
         .collect();
+    for legacy in legacy_slm_artifacts() {
+        if legacy.is_installed(models_dir) && !slms.iter().any(|a| a.id == legacy.id) {
+            slms.push(legacy);
+        }
+    }
 
     if slms.is_empty() {
         return None;

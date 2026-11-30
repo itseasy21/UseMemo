@@ -119,7 +119,7 @@ export function TopHeaderBar({
             onClick={toggleRightPanel}
             aria-label={rightPanelOpen ? "Collapse assistant panel" : "Expand assistant panel"}
             title={rightPanelOpen ? "Hide AI Assistant panel" : "Show AI Assistant panel"}
-            className="hidden size-9 items-center justify-center rounded-xl border border-transparent text-text-muted transition hover:border-[var(--glass-border)] hover:bg-[var(--glass-surface-subtle)] hover:text-text-primary lg:flex"
+            className="flex size-9 items-center justify-center rounded-xl border border-transparent text-text-muted transition hover:border-[var(--glass-border)] hover:bg-[var(--glass-surface-subtle)] hover:text-text-primary"
           >
             {rightPanelOpen ? (
               <PanelRightClose className="size-3.5" aria-hidden="true" />

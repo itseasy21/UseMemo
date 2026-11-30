@@ -113,7 +113,7 @@ fn conversation_history_text(history: &[AssistantChatTurn]) -> String {
     history
         .iter()
         .rev()
-        .take(12)
+        .take(6)
         .rev()
         .filter(|turn| !turn.text.trim().is_empty())
         .map(|turn| {
@@ -122,7 +122,13 @@ fn conversation_history_text(history: &[AssistantChatTurn]) -> String {
             } else {
                 "User"
             };
-            format!("{role}: {}", turn.text.trim())
+            let text = turn.text.trim();
+            let text = if text.len() > 600 {
+                text.chars().take(600).collect::<String>()
+            } else {
+                text.to_string()
+            };
+            format!("{role}: {text}")
         })
         .collect::<Vec<_>>()
         .join(
@@ -740,6 +746,24 @@ pub async fn ask_assistant(
                 }
             };
             let prior_turns = conversation_history_text(history.as_deref().unwrap_or(&[]));
+            let grounded_context = if grounded_context.len() > context_budget {
+                let half = context_budget / 2;
+                let mut start = half.min(grounded_context.len());
+                while !grounded_context.is_char_boundary(start) {
+                    start -= 1;
+                }
+                let mut end = grounded_context.len().saturating_sub(half);
+                while end < grounded_context.len() && !grounded_context.is_char_boundary(end) {
+                    end += 1;
+                }
+                format!(
+                    "{}\n\n[Middle evidence omitted to fit the local context window]\n\n{}",
+                    &grounded_context[..start],
+                    &grounded_context[end..]
+                )
+            } else {
+                grounded_context
+            };
             let req = SynthesisRequest {
                 system: "You are UseMemo, a concise local meeting copilot. Have a natural ChatGPT-style conversation. Answer the latest user message directly using only the supplied meeting transcript, notes, and slide OCR. Use the prior conversation for follow-up references such as 'it', 'that', or 'what about them'. Do not merely repeat the summary or emit raw bullet-point extraction unless the user asks for bullets. If the meeting does not contain the answer, say that plainly. Cite exact timestamps inline like [00:12] when they help the user verify the answer.".into(),
                 user: format!(

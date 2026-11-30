@@ -12,9 +12,15 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { MEETINGS, PENDING_ACTIONS, meetingHref, type Meeting } from "@/lib/demo-data";
+import {
+  MEETINGS,
+  PENDING_ACTIONS,
+  meetingActionOwner,
+  meetingHref,
+  type Meeting,
+} from "@/lib/demo-data";
 import { formatTimestamp } from "@/lib/format";
-import { askAssistant } from "@/lib/host";
+import { askAssistant, listMeetings } from "@/lib/host";
 import { isImeComposing } from "@/lib/ime";
 import { searchVault } from "@/lib/search";
 import { formatHostError, isTauri } from "@/lib/tauri";
@@ -47,7 +53,7 @@ function demoMeetingReply(
 
   if (q.includes("action") || q.includes("task") || q.includes("todo") || q.includes("next step")) {
     const lines = meeting.actions.map((action) => {
-      const owner = action.ownerLabel || "Unassigned";
+      const owner = meetingActionOwner(meeting, action)?.name || action.ownerLabel || "Unassigned";
       const due = action.deadline ? `, due ${action.deadline}` : "";
       return `• ${action.task} — ${owner}${due}`;
     });
@@ -163,7 +169,12 @@ export function RightAssistantPanel({
       try {
         if (isTauri() && (!meeting || !meeting.isDemo)) {
           try {
-            const response = await askAssistant(trimmed, targetMeetingId, history);
+            let effectiveMeetingId = targetMeetingId;
+            if (!effectiveMeetingId) {
+              const meetings = await listMeetings();
+              effectiveMeetingId = meetings?.[0]?.id ?? null;
+            }
+            const response = await askAssistant(trimmed, effectiveMeetingId, history);
             if (response) {
               setTurns((current) => [
                 ...current,

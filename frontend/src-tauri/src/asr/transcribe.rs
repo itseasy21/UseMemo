@@ -21,7 +21,7 @@ use crate::audio::AudioChannel;
 use crate::error::{AppError, AppResult};
 use crate::events::{AsrProgressPayload, AsrSegmentDeltaPayload, MeetingChangedPayload};
 #[cfg(feature = "asr")]
-use crate::model_registry::{catalog, HardwareProfile, ModelRole};
+use crate::model_registry::{catalog, whisper_tiny, HardwareProfile, ModelArtifact, ModelRole};
 use crate::state::AppState;
 use crate::storage::{NewTranscriptSegment, Speaker};
 
@@ -783,6 +783,25 @@ fn installed_asr_model(
             continue;
         };
         return Ok((artifact.local_path(models_dir, &file.filename), artifact.id));
+    }
+
+    let legacy_tiny = ModelArtifact {
+        id: "whisper-tiny".into(),
+        role: ModelRole::FallbackAsr,
+        repo: registry.fallback_asr_repo.clone(),
+        files: vec![whisper_tiny()],
+        description: "Previously installed compact speech model".into(),
+        min_ram_gb: 4,
+        recommended: false,
+        accelerator: "CPU".into(),
+    };
+    if legacy_tiny.is_installed(models_dir) {
+        if let Some(file) = legacy_tiny.files.first() {
+            return Ok((
+                legacy_tiny.local_path(models_dir, &file.filename),
+                legacy_tiny.id,
+            ));
+        }
     }
 
     Err(AppError::Asr(
