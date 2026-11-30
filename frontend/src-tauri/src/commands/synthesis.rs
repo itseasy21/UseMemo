@@ -124,9 +124,12 @@ fn conversation_history_text(history: &[AssistantChatTurn]) -> String {
             };
             let text = turn.text.trim();
             let text = if text.len() > 600 {
-                text.chars()
-                    .skip(text.chars().count().saturating_sub(600))
-                    .collect::<String>()
+                let first = text.chars().take(280).collect::<String>();
+                let last = text
+                    .chars()
+                    .skip(text.chars().count().saturating_sub(280))
+                    .collect::<String>();
+                format!("{first}\n…\n{last}")
             } else {
                 text.to_string()
             };
@@ -153,7 +156,7 @@ fn context_for_question(
 
     let keywords: Vec<String> = question
         .to_ascii_lowercase()
-        .split(|c: char| !c.is_ascii_alphanumeric())
+        .split(|c: char| !c.is_alphanumeric())
         .filter(|word| word.len() > 2)
         .map(str::to_string)
         .collect();
@@ -336,7 +339,7 @@ fn build_extractive_fallback(
                 .key
                 .trim()
                 .to_ascii_lowercase()
-                .replace(|c: char| !c.is_ascii_alphanumeric(), "_")
+                .replace(|c: char| !c.is_alphanumeric(), "_")
                 .trim_matches('_')
                 .to_string();
             if key.is_empty()
@@ -657,7 +660,7 @@ pub async fn ask_assistant(
         // Build citations from matching or representative transcript turns
         let q_lower = trimmed_q.to_ascii_lowercase();
         let keywords: Vec<&str> = q_lower
-            .split(|c: char| !c.is_ascii_alphanumeric())
+            .split(|c: char| !c.is_alphanumeric())
             .filter(|w| w.len() > 2)
             .collect();
 
@@ -742,7 +745,7 @@ pub async fn ask_assistant(
                     format!(
                         "{}=== QUESTION-RELEVANT EVIDENCE SCANNED FROM THE ENTIRE TRANSCRIPT ===\n{}\n\n{}",
                         ctx.header_and_notes,
-                        window_evidence.join("\n\n"),
+                        window_evidence.join("\n"),
                         ctx.participants_footer
                     )
                 }
@@ -752,12 +755,12 @@ pub async fn ask_assistant(
                 let half = context_budget / 2;
                 let keywords: Vec<String> = trimmed_q
                     .to_ascii_lowercase()
-                    .split(|c: char| !c.is_ascii_alphanumeric())
+                    .split(|c: char| !c.is_alphanumeric())
                     .filter(|word| word.len() > 2)
                     .map(str::to_string)
                     .collect();
                 let mut chunks: Vec<(usize, usize, &str)> = grounded_context
-                    .split("\n\n")
+                    .split("\n")
                     .enumerate()
                     .map(|(idx, chunk)| {
                         let lower = chunk.to_ascii_lowercase();
