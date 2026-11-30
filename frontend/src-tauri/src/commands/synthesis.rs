@@ -946,6 +946,64 @@ pub async fn ask_assistant(
         });
     }
 
+    // Global Vault Query across all meetings. Action-oriented questions should
+    // aggregate structured action items instead of literal full-text search hits.
+    let action_question = [
+        "action",
+        "follow-up",
+        "follow up",
+        "next step",
+        "todo",
+        "owner",
+        "blocker",
+    ]
+    .iter()
+    .any(|needle| trimmed_q.to_ascii_lowercase().contains(needle));
+    if action_question {
+        let recent = state.db.list_meetings().await.unwrap_or_default();
+        let mut lines = Vec::new();
+        let mut citations = Vec::new();
+        for meeting in recent.iter().take(8) {
+            let items = state
+                .db
+                .list_synthesis_items(&meeting.id)
+                .await
+                .unwrap_or_default();
+            for item in items
+                .iter()
+                .filter(|item| item.item_type == ITEM_ACTION && !item.is_completed)
+                .take(5)
+            {
+                let owner = item.owner.as_deref().unwrap_or("Unassigned");
+                let deadline = item.deadline.as_deref().unwrap_or("Not specified");
+                lines.push(format!(
+                    "• {} — {} ({}; due {})",
+                    item.content, owner, meeting.title, deadline
+                ));
+                citations.push(AssistantCitation {
+                    label: meeting.title.clone(),
+                    meeting_id: Some(meeting.id.clone()),
+                    seek_ms: None,
+                });
+            }
+        }
+        if !lines.is_empty() {
+            return Ok(AssistantResponse {
+                answer: format!(
+                    "Open follow-ups across your local vault:
+
+{}",
+                    lines.join(
+                        "
+"
+                    )
+                ),
+                engine_id: "vault-actions".into(),
+                citations,
+            });
+        }
+    }
+
     // Global Vault Query across all meetings
     let hits = state
         .db

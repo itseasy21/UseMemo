@@ -499,6 +499,18 @@ fn legacy_slm_artifacts() -> Vec<ModelArtifact> {
     };
     vec![
         make(
+            "qwen2.5-3b-instruct",
+            ModelRole::Slm,
+            "Qwen/Qwen2.5-3B-Instruct-GGUF",
+            qwen25_3b_gguf(),
+        ),
+        make(
+            "gemma-3-4b-it",
+            ModelRole::ProSlm,
+            "bartowski/google_gemma-3-4b-it-GGUF",
+            gemma3_4b_gguf(),
+        ),
+        make(
             "qwen3.5-4b",
             ModelRole::Slm,
             "unsloth/Qwen3.5-4B-GGUF",
