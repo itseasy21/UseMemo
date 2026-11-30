@@ -124,7 +124,9 @@ fn conversation_history_text(history: &[AssistantChatTurn]) -> String {
             };
             let text = turn.text.trim();
             let text = if text.len() > 600 {
-                text.chars().take(600).collect::<String>()
+                text.chars()
+                    .skip(text.chars().count().saturating_sub(600))
+                    .collect::<String>()
             } else {
                 text.to_string()
             };
@@ -748,19 +750,42 @@ pub async fn ask_assistant(
             let prior_turns = conversation_history_text(history.as_deref().unwrap_or(&[]));
             let grounded_context = if grounded_context.len() > context_budget {
                 let half = context_budget / 2;
-                let mut start = half.min(grounded_context.len());
-                while !grounded_context.is_char_boundary(start) {
-                    start -= 1;
+                let keywords: Vec<String> = trimmed_q
+                    .to_ascii_lowercase()
+                    .split(|c: char| !c.is_ascii_alphanumeric())
+                    .filter(|word| word.len() > 2)
+                    .map(str::to_string)
+                    .collect();
+                let mut chunks: Vec<(usize, usize, &str)> = grounded_context
+                    .split("\n\n")
+                    .enumerate()
+                    .map(|(idx, chunk)| {
+                        let lower = chunk.to_ascii_lowercase();
+                        let score = keywords
+                            .iter()
+                            .filter(|word| lower.contains(word.as_str()))
+                            .count();
+                        (score, idx, chunk)
+                    })
+                    .collect();
+                chunks.sort_by_key(|(score, idx, _)| (usize::MAX - score, *idx));
+                let mut kept: Vec<(usize, &str)> = Vec::new();
+                let mut used = 0usize;
+                for (_, idx, chunk) in chunks {
+                    if used + chunk.len() > context_budget && !kept.is_empty() {
+                        continue;
+                    }
+                    used += chunk.len() + 2;
+                    kept.push((idx, chunk));
+                    if used >= context_budget {
+                        break;
+                    }
                 }
-                let mut end = grounded_context.len().saturating_sub(half);
-                while end < grounded_context.len() && !grounded_context.is_char_boundary(end) {
-                    end += 1;
-                }
-                format!(
-                    "{}\n\n[Middle evidence omitted to fit the local context window]\n\n{}",
-                    &grounded_context[..start],
-                    &grounded_context[end..]
-                )
+                kept.sort_by_key(|(idx, _)| *idx);
+                kept.into_iter()
+                    .map(|(_, chunk)| chunk)
+                    .collect::<Vec<_>>()
+                    .join("\n\n")
             } else {
                 grounded_context
             };

@@ -170,7 +170,7 @@ export function RightAssistantPanel({
         if (isTauri() && (!meeting || !meeting.isDemo)) {
           try {
             let effectiveMeetingId = targetMeetingId;
-            if (!effectiveMeetingId) {
+            if (!effectiveMeetingId && /\b(latest|recent|last)\b/i.test(trimmed)) {
               const meetings = await listMeetings();
               effectiveMeetingId = meetings?.[0]?.id ?? null;
             }
