@@ -88,7 +88,7 @@ function buildDemoFeedCards(): FeedCardData[] {
       diarizationEnabled: true,
       screenshotIntervalSec: 10,
       asrModelId: "whisper-small",
-      slmModelId: "gemma-3-4b-it",
+      slmModelId: "gemma-4-e4b-it",
       manualNotesRawMd: "",
       folderId: `demo-folder-${m.folder.toLowerCase()}`,
       isStarred: idx === 0,
@@ -400,7 +400,7 @@ export function LocalRecordings() {
                     </div>
 
                     {/* Main Feed Card */}
-                    <article className="um-feed-card panel min-w-0 flex-1 overflow-hidden p-5 sm:p-6">
+                    <article className="um-feed-card panel min-w-0 flex-1 overflow-hidden p-4 sm:p-5">
                       <header className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
@@ -493,74 +493,13 @@ export function LocalRecordings() {
                       {/* Summary / Transcript Preview Paragraph */}
                       {summaryExcerpt && (
                         <div className="mt-3">
-                          <p className="line-clamp-3 text-[14px] leading-6 text-text-primary/82">
+                          <p className="line-clamp-2 text-[14px] leading-6 text-text-primary/82">
                             {summaryExcerpt}
                           </p>
                           <span className="mt-2 inline-block text-[11px] font-semibold text-accent-primary">
                             Open conversation
                           </span>
                         </div>
-                      )}
-
-                      {/* Horizontal Slide Thumbnail Strip (Otter Feed Style) */}
-                      {screenshots.length > 0 && (
-                        <div className="mt-3.5 flex gap-2.5 overflow-x-auto pb-1">
-                          {screenshots.slice(0, 3).map((shot) => (
-                            <div
-                              key={shot.id}
-                              className="w-[200px] shrink-0 overflow-hidden rounded-xl border border-[var(--glass-border)]"
-                            >
-                              <SlideThumbnail
-                                screenshot={shot}
-                                showTime
-                                className="rounded-none border-0"
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Footer: Speaker Avatars + Action Item & Screenshot Count Badges */}
-                      {hasRichBody && (
-                        <footer className="mt-3.5 flex items-center justify-between gap-3 pt-1">
-                          <AvatarStack people={speakers} size="xs" max={4} />
-
-                          <div className="flex items-center gap-1.5">
-                            {actionCount > 0 && (
-                              <span
-                                title={`${actionCount} action items`}
-                                className="glass-subtle tabular inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-medium text-text-muted"
-                              >
-                                <SquareCheckBig
-                                  className="size-3.5 text-accent-primary"
-                                  aria-hidden="true"
-                                />
-                                {actionCount}
-                              </span>
-                            )}
-                            {screenshots.length > 0 && (
-                              <span
-                                title={`${screenshots.length} slide screenshots`}
-                                className="glass-subtle tabular inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-medium text-text-muted"
-                              >
-                                <ImageIcon
-                                  className="size-3.5 text-accent-secondary"
-                                  aria-hidden="true"
-                                />
-                                {screenshots.length}
-                              </span>
-                            )}
-                            {segmentCount > 0 && actionCount === 0 && (
-                              <span
-                                title={`${segmentCount} transcript segments`}
-                                className="glass-subtle tabular inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-medium text-text-muted"
-                              >
-                                <MessageSquareText className="size-3.5" aria-hidden="true" />
-                                {segmentCount}
-                              </span>
-                            )}
-                          </div>
-                        </footer>
                       )}
                     </article>
                   </div>

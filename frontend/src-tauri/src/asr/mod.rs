@@ -1,6 +1,6 @@
 //! On-device speech recognition.
 //!
-//! The engine is deliberately behind a trait: whisper.cpp is the shipping
+//! The engine is deliberately behind a trait: transcribe.cpp is the shipping
 //! implementation because it runs on macOS, Windows, iOS and Android from one
 //! C++ core, but a LiteRT-LM OmniEngine can be dropped in later without touching
 //! the transcription pipeline, storage, or UI.
@@ -13,7 +13,7 @@
 pub mod engine;
 pub mod transcribe;
 #[cfg(feature = "asr")]
-pub mod whisper;
+pub mod transcribe_cpp;
 
 pub use engine::{
     block_ranges, clean_text, is_silent, vad_block_ranges, AsrEngine, AsrOptions, AsrSegment,
@@ -21,4 +21,4 @@ pub use engine::{
 };
 pub use transcribe::{spawn_live_caption_worker, transcribe_meeting, TranscriptionOutcome};
 #[cfg(feature = "asr")]
-pub use whisper::WhisperEngine;
+pub use transcribe_cpp::TranscribeCppEngine;

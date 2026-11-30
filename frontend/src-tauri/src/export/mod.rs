@@ -485,7 +485,7 @@ mod tests {
             diarization_enabled: false,
             screenshot_interval_sec: 10,
             asr_model_id: "parakeet-tdt-0.6b-v3".into(),
-            slm_model_id: "gemma-4-e2b-it".into(),
+            slm_model_id: "qwen3.5-4b".into(),
             manual_notes_raw_md: String::new(),
             folder_id: None,
             is_starred: false,

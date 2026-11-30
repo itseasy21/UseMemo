@@ -207,7 +207,7 @@ test("meeting adapter resolves T-MM:SS#N, N-L#, S-MM:SS citations and custom SOA
       diarizationEnabled: true,
       screenshotIntervalSec: 10,
       asrModelId: "whisper-small",
-      slmModelId: "gemma-3-4b-it",
+      slmModelId: "gemma-4-e4b-it",
       manualNotesRawMd: "Patient reports mild headache since Tuesday.",
       folderId: null,
       isStarred: true,

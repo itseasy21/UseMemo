@@ -78,22 +78,12 @@ function friendlyModelLabel(id: string): string {
       return "Whisper Large v3 Turbo (Best)";
     case "whisper-small":
       return "Whisper Small (Accurate)";
-    case "whisper-tiny":
-      return "Whisper Tiny (Fast)";
+    case "parakeet-unified-en":
+      return "Parakeet Unified EN (English, fast)";
     case "qwen3.5-4b":
-      return "Qwen 3.5 4B (Next-Gen 8GB+)";
-    case "gemma-4-e2b-it":
-      return "Gemma 4 E2B (Low-RAM 8GB+)";
+      return "Qwen 3.5 4B (Lightweight)";
     case "gemma-4-e4b-it":
-      return "Gemma 4 E4B (Pro 16GB+)";
-    case "lfm2.5-1.2b-instruct":
-      return "LiquidAI LFM 2.5 1.2B (Ultra-Fast)";
-    case "lfm2.5-2.6b-instruct":
-      return "LiquidAI LFM 2.5 2.6B (Fast)";
-    case "qwen2.5-3b-instruct":
-      return "Qwen 2.5 3B (Balanced)";
-    case "gemma-3-4b-it":
-      return "Gemma 3 4B (Deep)";
+      return "Gemma 4 E4B (Best quality)";
     default:
       return id;
   }
@@ -220,7 +210,7 @@ export function NewRecordingDialog() {
           accelerator: m.artifact.accelerator,
         }));
     }
-    return DEMO_MODELS.filter((m) => m.role.includes("synthesis")).map((m) => ({
+    return DEMO_MODELS.filter((m) => m.role.toLowerCase().includes("synthesis")).map((m) => ({
       id: m.id,
       name: friendlyModelLabel(m.id),
       installed: m.status === "installed",

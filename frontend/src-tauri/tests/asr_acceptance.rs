@@ -26,7 +26,9 @@
 use std::env;
 use std::path::PathBuf;
 
-use use_memo_lib::asr::{block_ranges, clean_text, is_silent, AsrEngine, WhisperEngine, BLOCK_MS};
+use use_memo_lib::asr::{
+    block_ranges, clean_text, is_silent, AsrEngine, TranscribeCppEngine, BLOCK_MS,
+};
 
 fn sample_rate_16k(samples: Vec<f32>, rate: u32) -> Vec<f32> {
     if rate == 16_000 {
@@ -70,7 +72,8 @@ fn whisper_transcribes_known_speech_with_timestamps() {
     let duration_ms = (samples.len() as i128 * 1_000 / 16_000) as i64;
     assert!(duration_ms > 2_000, "sample is too short: {duration_ms} ms");
 
-    let engine = WhisperEngine::load(&model_path, "whisper-small").expect("load whisper");
+    let engine = TranscribeCppEngine::load(&model_path, "whisper-small")
+        .expect("load whisper through transcribe.cpp");
     let per_block = (16_000 * BLOCK_MS / 1_000) as usize;
     let ranges = block_ranges(samples.len(), per_block);
     assert!(!ranges.is_empty());

@@ -288,6 +288,14 @@ pub fn whisper_tiny() -> ModelFile {
     }
 }
 
+pub fn parakeet_unified_en() -> ModelFile {
+    ModelFile {
+        filename: "parakeet-unified-en-0.6b-Q4_K_M.gguf".into(),
+        size_bytes: 477_274_496,
+        sha256: "a8bf3de2b393bd14ead5a858c3748d5e3b07a20fdeabdd3b498fba4f463fa929".into(),
+    }
+}
+
 pub fn lfm25_1_2b_gguf() -> ModelFile {
     ModelFile {
         filename: "LFM2.5-1.2B-Instruct-Q4_K_M.gguf".into(),
@@ -362,8 +370,8 @@ fn slm_file_for_repo(repo: &str, default_pro: bool) -> ModelFile {
         "unsloth/gemma-4-E4B-it-GGUF" => gemma4_e4b_gguf(),
         "LiquidAI/LFM2.5-1.2B-Instruct-GGUF" => lfm25_1_2b_gguf(),
         "LiquidAI/LFM2.5-2.6B-GGUF" => lfm25_2_6b_gguf(),
-        _ if default_pro => gemma3_4b_gguf(),
-        _ => qwen25_3b_gguf(),
+        _ if default_pro => gemma4_e4b_gguf(),
+        _ => qwen35_4b_gguf(),
     }
 }
 
@@ -372,23 +380,18 @@ fn slm_file_for_repo(repo: &str, default_pro: bool) -> ModelFile {
 /// matches the publisher bytes exactly or fails. Recommendation follows the
 /// hardware tier, not repo equality.
 pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<ModelArtifact> {
-    let recommended_slm = if hardware.tier == HardwareTier::High {
-        ModelRole::ProSlm
-    } else {
-        ModelRole::Slm
-    };
-    let recommended_asr = if hardware.tier == HardwareTier::Low {
-        ModelRole::FallbackAsr
-    } else {
-        ModelRole::Asr
-    };
-
     if let Some(custom) = registry.artifacts.as_ref().filter(|list| !list.is_empty()) {
         return custom
             .iter()
             .cloned()
             .map(|mut art| {
-                art.recommended = art.role == recommended_asr || art.role == recommended_slm;
+                art.recommended = match art.id.as_str() {
+                    "whisper-large-v3-turbo" => hardware.tier == HardwareTier::High,
+                    "whisper-small" => hardware.tier != HardwareTier::High,
+                    "gemma-4-e4b-it" => hardware.tier == HardwareTier::High,
+                    "qwen3.5-4b" => hardware.tier != HardwareTier::High,
+                    _ => false,
+                };
                 art
             })
             .collect();
@@ -399,18 +402,19 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
     } else {
         "CPU · NEON / AVX2"
     };
+    let high_tier = hardware.tier == HardwareTier::High;
 
-    let mut items = vec![
+    vec![
         ModelArtifact {
             id: "whisper-small".into(),
             role: ModelRole::Asr,
             repo: registry.default_asr_repo.clone(),
             files: vec![whisper_small()],
             description:
-                "Quantized Whisper small (99 languages), Metal GPU / SIMD inference via whisper.cpp"
+                "Lightweight quantized Whisper (99 languages) with strong accuracy and fast CPU/GPU transcription"
                     .into(),
-            min_ram_gb: 8,
-            recommended: recommended_asr == ModelRole::Asr,
+            min_ram_gb: 4,
+            recommended: !high_tier,
             accelerator: asr_accel.into(),
         },
         ModelArtifact {
@@ -419,115 +423,48 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
             repo: registry.default_asr_repo.clone(),
             files: vec![whisper_large_v3_turbo()],
             description:
-                "Quantized Whisper Large v3 Turbo (99 languages), studio-grade accuracy at 8x speed on Metal GPU"
+                "Best-quality Whisper Large v3 Turbo (99 languages), quantized for fast local transcription"
                     .into(),
             min_ram_gb: 8,
-            recommended: false,
+            recommended: high_tier,
             accelerator: asr_accel.into(),
         },
         ModelArtifact {
-            id: "whisper-tiny".into(),
-            role: ModelRole::FallbackAsr,
-            repo: registry.fallback_asr_repo.clone(),
-            files: vec![whisper_tiny()],
-            description: "Quantized Whisper tiny (99 languages), ultra-low-RAM fallback".into(),
+            id: "parakeet-unified-en".into(),
+            role: ModelRole::Asr,
+            repo: "handy-computer/parakeet-unified-en-0.6b-gguf".into(),
+            files: vec![parakeet_unified_en()],
+            description:
+                "Fast English-only Parakeet Unified ASR with punctuation, capitalization, and low-latency local transcription"
+                    .into(),
             min_ram_gb: 4,
-            recommended: recommended_asr == ModelRole::FallbackAsr,
-            accelerator: asr_accel.into(),
+            recommended: false,
+            accelerator: "transcribe.cpp · CPU/GPU".into(),
         },
         ModelArtifact {
-            id: "qwen2.5-3b-instruct".into(),
+            id: "qwen3.5-4b".into(),
             role: ModelRole::Slm,
             repo: registry.default_slm_repo.clone(),
             files: vec![slm_file_for_repo(&registry.default_slm_repo, false)],
             description:
-                "Q4_K_M GGUF, 32k context, fast structured JSON synthesis for 8–15 GB hosts".into(),
+                "Lightweight Qwen 3.5 4B for fast grounded summaries, action items, and transcript chat".into(),
             min_ram_gb: 8,
-            recommended: recommended_slm == ModelRole::Slm,
-            accelerator: "llama.cpp · Metal / SIMD".into(),
-        },
-    ];
-
-    // If a brand profile sets `defaultSlmRepo == proSlmRepo`, avoid emitting two
-    // identical file targets while still keeping a distinct `ProSlm` entry when
-    // they differ or when High-tier resolution looks up `ModelRole::ProSlm`.
-    let pro_file = slm_file_for_repo(&registry.pro_slm_repo, true);
-    items.push(ModelArtifact {
-        id: "gemma-3-4b-it".into(),
-        role: ModelRole::ProSlm,
-        repo: registry.pro_slm_repo.clone(),
-        files: vec![pro_file],
-        description: "Q4_K_M GGUF, 128k context, higher-reasoning synthesis SLM for 16 GB+ hosts"
-            .into(),
-        min_ram_gb: 16,
-        recommended: recommended_slm == ModelRole::ProSlm,
-        accelerator: "llama.cpp · Metal / SIMD".into(),
-    });
-
-    items.extend([
-        ModelArtifact {
-            id: "qwen3.5-4b".into(),
-            role: ModelRole::Slm,
-            repo: "unsloth/Qwen3.5-4B-GGUF".into(),
-            files: vec![qwen35_4b_gguf()],
-            description:
-                "Next-gen Qwen 3.5 4B (hybrid Gated DeltaNet), superior JSON extraction & grounded Q&A for 8 GB+ Macs"
-                    .into(),
-            min_ram_gb: 8,
-            recommended: false,
-            accelerator: "llama.cpp · Metal / SIMD".into(),
-        },
-        ModelArtifact {
-            id: "gemma-4-e2b-it".into(),
-            role: ModelRole::Slm,
-            repo: "unsloth/gemma-4-E2B-it-GGUF".into(),
-            files: vec![gemma4_e2b_gguf()],
-            description:
-                "Google Gemma 4 Effective-2B (Per-Layer Embeddings), 4B-class reasoning with 2B active memory for 8 GB+ Macs"
-                    .into(),
-            min_ram_gb: 8,
-            recommended: false,
+            recommended: !high_tier,
             accelerator: "llama.cpp · Metal / SIMD".into(),
         },
         ModelArtifact {
             id: "gemma-4-e4b-it".into(),
             role: ModelRole::ProSlm,
-            repo: "unsloth/gemma-4-E4B-it-GGUF".into(),
-            files: vec![gemma4_e4b_gguf()],
+            repo: registry.pro_slm_repo.clone(),
+            files: vec![slm_file_for_repo(&registry.pro_slm_repo, true)],
             description:
-                "Google Gemma 4 Effective-4B, 128k context flagship on-device reasoning for 16 GB+ Macs"
+                "Best-quality Gemma 4 E4B for deeper multi-speaker reasoning, summaries, and conversational Q&A"
                     .into(),
             min_ram_gb: 16,
-            recommended: false,
+            recommended: high_tier,
             accelerator: "llama.cpp · Metal / SIMD".into(),
         },
-        ModelArtifact {
-            id: "lfm2.5-1.2b-instruct".into(),
-            role: ModelRole::Slm,
-            repo: "LiquidAI/LFM2.5-1.2B-Instruct-GGUF".into(),
-            files: vec![lfm25_1_2b_gguf()],
-            description:
-                "LiquidAI LFM 2.5 1.2B Instruct (697 MB), ultra-fast state-space hybrid with minimal RAM usage for 4–8 GB Macs"
-                    .into(),
-            min_ram_gb: 4,
-            recommended: false,
-            accelerator: "llama.cpp · Metal / SIMD".into(),
-        },
-        ModelArtifact {
-            id: "lfm2.5-2.6b-instruct".into(),
-            role: ModelRole::Slm,
-            repo: "LiquidAI/LFM2.5-2.6B-GGUF".into(),
-            files: vec![lfm25_2_6b_gguf()],
-            description:
-                "LiquidAI LFM 2.5 2.6B (1.56 GB), high-throughput Liquid Foundation Model for 8–16 GB Macs"
-                    .into(),
-            min_ram_gb: 8,
-            recommended: false,
-            accelerator: "llama.cpp · Metal / SIMD".into(),
-        },
-    ]);
-
-    items
+    ]
 }
 
 pub fn recommended_artifacts(
@@ -548,14 +485,82 @@ pub fn artifact_for_role(
     role: ModelRole,
 ) -> AppResult<ModelArtifact> {
     let selected = match role {
-        ModelRole::Asr if hardware.tier == HardwareTier::Low => ModelRole::FallbackAsr,
         ModelRole::Slm if hardware.tier == HardwareTier::High => ModelRole::ProSlm,
         explicit => explicit,
     };
-    catalog(registry, hardware)
-        .into_iter()
-        .find(|artifact| artifact.role == selected)
+    let items = catalog(registry, hardware);
+    items
+        .iter()
+        .find(|artifact| artifact.role == selected && artifact.recommended)
+        .or_else(|| items.iter().find(|artifact| artifact.role == selected))
+        .or_else(|| {
+            (selected == ModelRole::FallbackAsr)
+                .then(|| {
+                    items
+                        .iter()
+                        .find(|artifact| artifact.role == ModelRole::Asr)
+                })
+                .flatten()
+        })
+        .cloned()
         .ok_or_else(|| AppError::NotFound(format!("model artifact for role {selected:?}")))
+}
+
+fn legacy_slm_artifacts() -> Vec<ModelArtifact> {
+    let make = |id: &str, role: ModelRole, repo: &str, file: ModelFile| ModelArtifact {
+        id: id.into(),
+        role,
+        repo: repo.into(),
+        files: vec![file],
+        description: "Previously installed compatible local model".into(),
+        min_ram_gb: 8,
+        recommended: false,
+        accelerator: "llama.cpp".into(),
+    };
+    vec![
+        make(
+            "qwen2.5-3b-instruct",
+            ModelRole::Slm,
+            "Qwen/Qwen2.5-3B-Instruct-GGUF",
+            qwen25_3b_gguf(),
+        ),
+        make(
+            "gemma-3-4b-it",
+            ModelRole::ProSlm,
+            "bartowski/google_gemma-3-4b-it-GGUF",
+            gemma3_4b_gguf(),
+        ),
+        make(
+            "qwen3.5-4b",
+            ModelRole::Slm,
+            "unsloth/Qwen3.5-4B-GGUF",
+            qwen35_4b_gguf(),
+        ),
+        make(
+            "gemma-4-e2b-it",
+            ModelRole::Slm,
+            "unsloth/gemma-4-E2B-it-GGUF",
+            gemma4_e2b_gguf(),
+        ),
+        make(
+            "gemma-4-e4b-it",
+            ModelRole::ProSlm,
+            "unsloth/gemma-4-E4B-it-GGUF",
+            gemma4_e4b_gguf(),
+        ),
+        make(
+            "lfm2.5-1.2b-instruct",
+            ModelRole::Slm,
+            "LiquidAI/LFM2.5-1.2B-Instruct-GGUF",
+            lfm25_1_2b_gguf(),
+        ),
+        make(
+            "lfm2.5-2.6b-instruct",
+            ModelRole::Slm,
+            "LiquidAI/LFM2.5-2.6B-GGUF",
+            lfm25_2_6b_gguf(),
+        ),
+    ]
 }
 
 /// Find the best installed synthesis artifact, preferring `preferred_id` if given,
@@ -566,11 +571,16 @@ pub fn installed_slm_artifact(
     hardware: &HardwareProfile,
     preferred_id: Option<&str>,
 ) -> Option<ModelArtifact> {
-    let slms: Vec<ModelArtifact> = catalog(registry, hardware)
+    let mut slms: Vec<ModelArtifact> = catalog(registry, hardware)
         .into_iter()
         .filter(|a| matches!(a.role, ModelRole::Slm | ModelRole::ProSlm))
         .filter(|a| a.is_installed(models_dir))
         .collect();
+    for legacy in legacy_slm_artifacts() {
+        if legacy.is_installed(models_dir) && !slms.iter().any(|a| a.id == legacy.id) {
+            slms.push(legacy);
+        }
+    }
 
     if slms.is_empty() {
         return None;
@@ -634,16 +644,16 @@ mod tests {
     }
 
     #[test]
-    fn low_tier_selects_whisper_tiny_and_compact_slm() {
+    fn low_tier_selects_whisper_small_and_compact_slm() {
         let hardware = HardwareProfile::with_ram(4 * GIB);
         let recommended = recommended_artifacts(&registry(), &hardware);
         let ids: Vec<_> = recommended
             .iter()
             .map(|artifact| artifact.id.as_str())
             .collect();
-        assert!(ids.contains(&"whisper-tiny"));
-        assert!(ids.contains(&"qwen2.5-3b-instruct"));
-        assert!(!ids.contains(&"whisper-small"));
+        assert!(ids.contains(&"whisper-small"));
+        assert!(ids.contains(&"qwen3.5-4b"));
+        assert!(!ids.contains(&"whisper-tiny"));
     }
 
     #[test]
@@ -680,20 +690,20 @@ mod tests {
     }
 
     #[test]
-    fn high_tier_selects_whisper_small_and_pro_slm() {
+    fn high_tier_selects_whisper_large_and_pro_slm() {
         let hardware = HardwareProfile::with_ram(32 * GIB);
         let recommended = recommended_artifacts(&registry(), &hardware);
         let ids: Vec<_> = recommended
             .iter()
             .map(|artifact| artifact.id.as_str())
             .collect();
-        assert!(ids.contains(&"whisper-small"));
-        assert!(ids.contains(&"gemma-3-4b-it"));
+        assert!(ids.contains(&"whisper-large-v3-turbo"));
+        assert!(ids.contains(&"gemma-4-e4b-it"));
     }
 
     #[test]
     fn artifact_urls_and_paths_are_well_formed() {
-        let hardware = HardwareProfile::with_ram(32 * GIB);
+        let hardware = HardwareProfile::with_ram(12 * GIB);
         let asr = artifact_for_role(&registry(), &hardware, ModelRole::Asr).unwrap();
         assert_eq!(asr.total_bytes(), 190_085_487);
         assert_eq!(
@@ -725,13 +735,6 @@ mod tests {
                 assert!(file.size_bytes > 0);
             }
         }
-    }
-
-    #[test]
-    fn fallback_role_resolves_to_whisper() {
-        let hardware = HardwareProfile::with_ram(32 * GIB);
-        let whisper = artifact_for_role(&registry(), &hardware, ModelRole::FallbackAsr).unwrap();
-        assert_eq!(whisper.id, "whisper-tiny");
     }
 
     #[test]

@@ -19,32 +19,32 @@ pub const ENABLE_SLIDE_VISION_OCR: bool = true;
 pub const ENABLE_VOICEPRINT_ENROLLMENT: bool = true;
 pub const ENABLE_GNU_KEYBINDINGS: bool = true;
 
-pub const THEME_DEFAULT_MODE: &str = "dark";
+pub const THEME_DEFAULT_MODE: &str = "light";
 pub const THEME_RADIUS: &str = "0.625rem";
 pub const FONT_SANS: &str = "Inter, system-ui, sans-serif";
 pub const FONT_MONO: &str = "JetBrains Mono, monospace";
 
 pub const THEME_DARK: &[(&str, &str)] = &[
-    ("bgPrimary", "oklch(0.14 0.01 255)"),
-    ("bgElevated", "oklch(0.18 0.012 255)"),
-    ("bgGlass", "oklch(0.18 0.012 255 / 0.78)"),
-    ("borderSubtle", "oklch(0.26 0.015 255)"),
-    ("textPrimary", "oklch(0.96 0.005 255)"),
-    ("textMuted", "oklch(0.68 0.012 255)"),
-    ("accentPrimary", "oklch(0.72 0.16 165)"),
-    ("accentSecondary", "oklch(0.68 0.15 250)"),
+    ("bgPrimary", "oklch(0.17 0.018 262)"),
+    ("bgElevated", "oklch(0.22 0.018 262)"),
+    ("bgGlass", "oklch(0.22 0.018 262 / 0.82)"),
+    ("borderSubtle", "oklch(0.33 0.018 262)"),
+    ("textPrimary", "oklch(0.95 0.005 260)"),
+    ("textMuted", "oklch(0.72 0.012 260)"),
+    ("accentPrimary", "oklch(0.78 0.13 190)"),
+    ("accentSecondary", "oklch(0.74 0.14 270)"),
     ("recordingPulse", "oklch(0.65 0.22 25)"),
 ];
 
 pub const THEME_LIGHT: &[(&str, &str)] = &[
-    ("bgPrimary", "oklch(0.985 0.003 85)"),
+    ("bgPrimary", "oklch(0.975 0.005 235)"),
     ("bgElevated", "oklch(1.0 0.0 0)"),
-    ("bgGlass", "oklch(1.0 0.0 0 / 0.82)"),
-    ("borderSubtle", "oklch(0.90 0.008 85)"),
-    ("textPrimary", "oklch(0.18 0.01 255)"),
-    ("textMuted", "oklch(0.52 0.012 255)"),
-    ("accentPrimary", "oklch(0.55 0.17 165)"),
-    ("accentSecondary", "oklch(0.52 0.16 250)"),
+    ("bgGlass", "oklch(1.0 0.0 0 / 0.86)"),
+    ("borderSubtle", "oklch(0.895 0.012 235)"),
+    ("textPrimary", "oklch(0.20 0.015 260)"),
+    ("textMuted", "oklch(0.50 0.015 260)"),
+    ("accentPrimary", "oklch(0.57 0.15 195)"),
+    ("accentSecondary", "oklch(0.54 0.17 270)"),
     ("recordingPulse", "oklch(0.58 0.22 25)"),
 ];
 
@@ -52,8 +52,8 @@ pub const HF_BASE_URL: &str = "https://huggingface.co";
 pub const DEFAULT_ASR_REPO: &str = "ggerganov/whisper.cpp";
 pub const FALLBACK_ASR_REPO: &str = "ggerganov/whisper.cpp";
 pub const DIARIZATION_REPO: &str = "litert-community/Speaker-Diarization-LiteRT";
-pub const DEFAULT_SLM_REPO: &str = "Qwen/Qwen2.5-3B-Instruct-GGUF";
-pub const PRO_SLM_REPO: &str = "bartowski/google_gemma-3-4b-it-GGUF";
+pub const DEFAULT_SLM_REPO: &str = "unsloth/Qwen3.5-4B-GGUF";
+pub const PRO_SLM_REPO: &str = "bartowski/google_gemma-4-e4b-it-GGUF";
 
 /// Full resolved manifest, embedded so runtime brand overrides can be validated
 /// against the exact build-time contract.

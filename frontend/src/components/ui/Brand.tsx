@@ -19,17 +19,45 @@ export function BrandMark({ className }: { className?: string }) {
           <stop offset="1" stopColor="var(--brand-accent-secondary)" />
         </linearGradient>
       </defs>
-      <rect x="2" y="2" width="44" height="44" rx="14" fill="#071216" />
-      <path d="M12 10h18l8 8v19a3 3 0 0 1-3 3H15a3 3 0 0 1-3-3z" fill="url(#usememo-mark)" />
-      <path d="M30 10v5a3 3 0 0 0 3 3h5" fill="#aef9f0" fillOpacity=".82" />
-      <path
-        d="M8 29h5c2.6 0 2.8-5 5.1-5 2.5 0 2.4 9 4.9 9s2.6-14 5.2-14 2.5 16 5 16c2.4 0 2.7-9 5-9 2 0 2.3 4.3 4.4 4.3 1.4 0 2.2-1.8 3.4-3.1"
+      <rect x="2" y="2" width="44" height="44" rx="14" fill="#071018" />
+      <rect
+        x="2"
+        y="2"
+        width="44"
+        height="44"
+        rx="14"
+        fill="url(#usememo-mark)"
+        fillOpacity=".09"
+      />
+      <rect
+        x="2.75"
+        y="2.75"
+        width="42.5"
+        height="42.5"
+        rx="13.25"
         fill="none"
-        stroke="#efffff"
-        strokeWidth="3"
+        stroke="#ffffff"
+        strokeOpacity=".08"
+      />
+      <path
+        d="M13.5 32V16.5l7.6 9.5 4.7-7.1 4.7 7.1 7.5-9.5V32"
+        fill="none"
+        stroke="url(#usememo-mark)"
+        strokeWidth="4.3"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      <path
+        d="M13.5 16.5l7.6 9.5 4.7-7.1 4.7 7.1 7.5-9.5"
+        fill="none"
+        stroke="#ffffff"
+        strokeOpacity=".24"
+        strokeWidth="1.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="38" cy="32" r="2.15" fill="var(--brand-accent-secondary)" />
+      <circle cx="38" cy="32" r=".72" fill="#ffffff" />
     </svg>
   );
 }

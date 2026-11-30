@@ -28,7 +28,7 @@
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "acceptFirstMouse": true,
-        "theme": "Dark"
+        "theme": "Light"
       },
       {
         "label": "hud",

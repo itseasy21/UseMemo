@@ -10,12 +10,14 @@ import {
   Check,
   Clock,
   Copy,
+  Download,
   Image as ImageIcon,
   Loader2,
   PencilLine,
   RefreshCw,
   Sparkles,
   Star,
+  X,
 } from "lucide-react";
 
 import { AudioMeterHeader } from "@/components/meeting/AudioMeterHeader";
@@ -32,7 +34,7 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { useBrand } from "@/components/providers/BrandProvider";
 import { useSynthesisProgress } from "@/hooks/use-host-event";
 import { meetingActionOwner, type ActionItem, type Decision, type Meeting } from "@/lib/demo-data";
-import { formatDuration, pluralize } from "@/lib/format";
+import { formatDuration, formatTimestamp, pluralize } from "@/lib/format";
 import {
   captureScreenshot,
   setMeetingStarred,
@@ -334,6 +336,9 @@ export function MeetingStudio({
   const [synthError, setSynthError] = useState<string | null>(null);
   const [transcribing, setTranscribing] = useState(false);
   const [snapping, setSnapping] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportKinds, setExportKinds] = useState<string[]>(["summary", "transcript"]);
+  const [exportFormat, setExportFormat] = useState<"md" | "txt">("md");
 
   useEffect(() => {
     setTitleDraft(meeting.title);
@@ -445,6 +450,105 @@ export function MeetingStudio({
         pushToast("Could not update star", formatHostError(error), "danger");
       }
     }
+  };
+
+  const summaryMarkdown = () =>
+    [
+      `# ${meeting.title}`,
+      `${meeting.dateLabel} · ${formatDuration(meeting.durationMs)}`,
+      "",
+      "## Overview",
+      meeting.summary.headline,
+      "",
+      ...meeting.summary.paragraphs.map((p) => `- ${p.text}`),
+      ...(meeting.decisions.length
+        ? ["", "## Decisions", ...meeting.decisions.map((d) => `- ${d.text}`)]
+        : []),
+      ...(meeting.actions.length
+        ? [
+            "",
+            "## Action Items",
+            ...meeting.actions.map((a) => `- [${a.done ? "x" : " "}] ${a.task}`),
+          ]
+        : []),
+      ...(meeting.customSections ?? []).flatMap((section) => [
+        "",
+        `## ${section.label}`,
+        ...section.items.map((item) => `- ${item.text}`),
+      ]),
+    ].join("\n");
+
+  const transcriptMarkdown = () =>
+    [
+      `# ${meeting.title} transcript`,
+      "",
+      ...meeting.transcripts.map(
+        (seg) =>
+          `[${formatTimestamp(seg.startMs)}] ${speakerLabel(useWorkspaceStore.getState().speakerLabels, meeting.id, seg.speakerId, seg.speakerLabelRaw || seg.speakerId)}: ${seg.confirmedText || seg.unconfirmedText || ""}`,
+      ),
+    ].join("\n");
+
+  const plainTextExport = (text: string) =>
+    text
+      .replace(/^#+\s/gm, "")
+      .replace(/^- \[x\] /gm, "- [done] ")
+      .replace(/^- \[ \] /gm, "- [open] ");
+
+  const selectedExportText = () =>
+    [
+      exportKinds.includes("summary") ? summaryMarkdown() : "",
+      exportKinds.includes("transcript") ? transcriptMarkdown() : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n---\n\n");
+
+  const toggleExportKind = (kind: string) => {
+    setExportKinds((current) =>
+      current.includes(kind) ? current.filter((item) => item !== kind) : [...current, kind],
+    );
+  };
+
+  const copyExport = async () => {
+    const text = selectedExportText();
+    if (!text)
+      return pushToast("Nothing selected", "Choose summary or transcript to copy.", "danger");
+    try {
+      await navigator.clipboard.writeText(exportFormat === "txt" ? plainTextExport(text) : text);
+      pushToast("Copied", "Selected meeting content copied to clipboard.", "success");
+    } catch {
+      pushToast("Could not copy", "Clipboard access was denied.", "danger");
+    }
+  };
+
+  const downloadExport = () => {
+    const text = selectedExportText();
+    if (!text && !exportKinds.includes("audio"))
+      return pushToast("Nothing selected", "Choose content to export.", "danger");
+    if (text) {
+      const blob = new Blob([exportFormat === "txt" ? plainTextExport(text) : text], {
+        type: "text/plain;charset=utf-8",
+      });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `${meeting.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-export.${exportFormat}`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    }
+    if (exportKinds.includes("audio")) {
+      for (const [label, path] of [
+        ["microphone", meeting.audioFilePath],
+        ["system", meeting.systemAudioFilePath],
+      ] as const) {
+        if (!path) continue;
+        const audioUrl = toAssetUrl(path);
+        if (!audioUrl) continue;
+        const link = document.createElement("a");
+        link.href = audioUrl;
+        link.download = `${meeting.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${label}-audio.wav`;
+        link.click();
+      }
+    }
+    pushToast("Export started", "Your selected files are downloading.", "success");
   };
 
   const handleCopySummary = async () => {
@@ -782,6 +886,74 @@ export function MeetingStudio({
                 <Copy className="size-3.5" aria-hidden="true" />
                 <span>Copy summary</span>
               </button>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setExportOpen((open) => !open)}
+                  className="flex h-8 items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--glass-surface-subtle)] px-3 font-medium text-text-primary/90 transition hover:border-accent-primary/30 hover:text-accent-primary"
+                >
+                  <Download className="size-3.5" aria-hidden="true" />
+                  <span>Export</span>
+                </button>
+                {exportOpen && (
+                  <div className="fixed right-4 top-24 z-50 w-64 rounded-2xl md:absolute md:right-0 md:top-auto md:z-30 md:mt-2 border border-[var(--glass-border)] bg-[var(--shell-sidebar)] p-3 shadow-xl">
+                    <div className="mb-1 flex items-center justify-between px-1">
+                      <span className="text-xs font-semibold text-text-primary">
+                        Export meeting
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setExportOpen(false)}
+                        aria-label="Close export menu"
+                        className="flex size-6 items-center justify-center rounded-lg text-text-muted hover:bg-[var(--glass-surface-subtle)] hover:text-text-primary"
+                      >
+                        <X className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <div className="space-y-1 text-xs font-medium text-text-primary">
+                      {["summary", "transcript", "audio"].map((kind) => (
+                        <label
+                          key={kind}
+                          className="flex items-center gap-2 rounded-lg px-2 py-1.5 capitalize hover:bg-[var(--glass-surface-subtle)]"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={exportKinds.includes(kind)}
+                            onChange={() => toggleExportKind(kind)}
+                          />
+                          {kind === "audio" ? "Raw audio" : kind}
+                        </label>
+                      ))}
+                    </div>
+                    <div className="mt-2 flex gap-1 rounded-xl bg-[var(--glass-surface-subtle)] p-1 text-xs">
+                      {(["md", "txt"] as const).map((format) => (
+                        <button
+                          key={format}
+                          type="button"
+                          onClick={() => setExportFormat(format)}
+                          className={cn(
+                            "flex-1 rounded-lg px-2 py-1 font-semibold uppercase",
+                            exportFormat === format
+                              ? "bg-[var(--glass-surface-strong)] text-text-primary"
+                              : "text-text-muted",
+                          )}
+                        >
+                          {format}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="mt-3 flex gap-2">
+                      <Button variant="secondary" size="xs" onClick={() => void copyExport()}>
+                        Copy
+                      </Button>
+                      <Button variant="primary" size="xs" onClick={downloadExport}>
+                        Download
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
