@@ -25,26 +25,26 @@ pub const FONT_SANS: &str = "Inter, system-ui, sans-serif";
 pub const FONT_MONO: &str = "JetBrains Mono, monospace";
 
 pub const THEME_DARK: &[(&str, &str)] = &[
-    ("bgPrimary", "oklch(0.19 0.008 260)"),
-    ("bgElevated", "oklch(0.23 0.01 260)"),
-    ("bgGlass", "oklch(0.23 0.01 260 / 0.84)"),
-    ("borderSubtle", "oklch(0.31 0.012 260)"),
+    ("bgPrimary", "oklch(0.17 0.018 262)"),
+    ("bgElevated", "oklch(0.22 0.018 262)"),
+    ("bgGlass", "oklch(0.22 0.018 262 / 0.82)"),
+    ("borderSubtle", "oklch(0.33 0.018 262)"),
     ("textPrimary", "oklch(0.95 0.005 260)"),
     ("textMuted", "oklch(0.72 0.012 260)"),
-    ("accentPrimary", "oklch(0.74 0.12 185)"),
-    ("accentSecondary", "oklch(0.70 0.12 245)"),
+    ("accentPrimary", "oklch(0.78 0.13 190)"),
+    ("accentSecondary", "oklch(0.74 0.14 270)"),
     ("recordingPulse", "oklch(0.65 0.22 25)"),
 ];
 
 pub const THEME_LIGHT: &[(&str, &str)] = &[
-    ("bgPrimary", "oklch(0.985 0.002 95)"),
+    ("bgPrimary", "oklch(0.975 0.005 235)"),
     ("bgElevated", "oklch(1.0 0.0 0)"),
     ("bgGlass", "oklch(1.0 0.0 0 / 0.86)"),
-    ("borderSubtle", "oklch(0.91 0.005 95)"),
+    ("borderSubtle", "oklch(0.895 0.012 235)"),
     ("textPrimary", "oklch(0.20 0.015 260)"),
     ("textMuted", "oklch(0.50 0.015 260)"),
-    ("accentPrimary", "oklch(0.58 0.14 185)"),
-    ("accentSecondary", "oklch(0.56 0.13 245)"),
+    ("accentPrimary", "oklch(0.57 0.15 195)"),
+    ("accentSecondary", "oklch(0.54 0.17 270)"),
     ("recordingPulse", "oklch(0.58 0.22 25)"),
 ];
 
