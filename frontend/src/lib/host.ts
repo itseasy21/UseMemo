@@ -131,6 +131,19 @@ export type SynthesisItemRecord = {
   evidenceRefsJson: string;
 };
 
+export type ActionQueueItemRecord = {
+  id: string;
+  meetingId: string;
+  meetingTitle: string;
+  meetingCreatedAt: number;
+  content: string;
+  owner: string | null;
+  deadline: string | null;
+  isCompleted: boolean;
+  isUserEdited: boolean;
+  evidenceRefsJson: string;
+};
+
 export type SynthesisItemPatchInput = {
   content?: string;
   rationale?: string;
@@ -625,6 +638,10 @@ export function createSynthesisItem(input: {
     owner: input.owner ?? null,
     deadline: input.deadline ?? null,
   });
+}
+
+export function listActionQueue() {
+  return invokeCommand<ActionQueueItemRecord[]>("list_action_queue");
 }
 
 export function updateSynthesisItem(itemId: string, patch: SynthesisItemPatchInput) {

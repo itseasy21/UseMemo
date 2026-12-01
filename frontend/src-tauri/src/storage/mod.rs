@@ -109,6 +109,21 @@ pub struct SynthesisItem {
     pub evidence_refs_json: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionQueueItem {
+    pub id: String,
+    pub meeting_id: String,
+    pub meeting_title: String,
+    pub meeting_created_at: i64,
+    pub content: String,
+    pub owner: Option<String>,
+    pub deadline: Option<String>,
+    pub is_completed: bool,
+    pub is_user_edited: bool,
+    pub evidence_refs_json: String,
+}
+
 impl SynthesisItem {
     pub fn evidence_refs(&self) -> Vec<String> {
         serde_json::from_str(&self.evidence_refs_json).unwrap_or_default()
@@ -1258,6 +1273,32 @@ impl Database {
         .await?)
     }
 
+    pub async fn list_action_queue(&self, limit: i64) -> AppResult<Vec<ActionQueueItem>> {
+        Ok(sqlx::query_as::<_, ActionQueueItem>(
+            r#"
+            SELECT
+                s.id,
+                s.meeting_id,
+                m.title AS meeting_title,
+                m.created_at AS meeting_created_at,
+                s.content,
+                s.owner,
+                s.deadline,
+                s.is_completed,
+                s.is_user_edited,
+                s.evidence_refs_json
+            FROM synthesis_items s
+            JOIN meetings m ON m.id = s.meeting_id
+            WHERE s.item_type = 'action_item'
+            ORDER BY s.is_completed ASC, m.created_at DESC, s.sort_order ASC
+            LIMIT ?1
+            "#,
+        )
+        .bind(limit.clamp(1, 200))
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     pub async fn insert_user_synthesis_item(
         &self,
         meeting_id: &str,
@@ -2243,6 +2284,13 @@ mod tests {
             .unwrap();
         assert_eq!(action.evidence_refs(), vec!["T-09:20"]);
 
+        let queue = db.list_action_queue(20).await.unwrap();
+        assert_eq!(queue.len(), 1);
+        assert_eq!(queue[0].meeting_id, meeting.id);
+        assert_eq!(queue[0].meeting_title, meeting.title);
+        assert_eq!(queue[0].content, "Send revised AWS cost sheet.");
+        assert!(!queue[0].is_completed);
+
         let updated = db
             .update_synthesis_item(
                 &action.id,
@@ -2255,6 +2303,9 @@ mod tests {
             .unwrap();
         assert!(updated.is_completed);
         assert!(updated.is_user_edited);
+        let queue = db.list_action_queue(20).await.unwrap();
+        assert_eq!(queue.len(), 1);
+        assert!(queue[0].is_completed);
 
         // Re-synthesizing preserves the user-edited completed action item AND
         // supports custom white-label item_type slugs (e.g. SOAP 'subjective').
