@@ -122,7 +122,14 @@ pub async fn transcribe_meeting(
         &sources,
         &meeting.asr_model_id,
         meeting.diarization_enabled,
-        initial_prompt.as_deref(),
+        RunSpeechOptions {
+            initial_prompt: initial_prompt.as_deref(),
+            language: if meeting.asr_language == "auto" {
+                None
+            } else {
+                Some(meeting.asr_language.as_str())
+            },
+        },
     )
     .await;
     let duration = result
@@ -169,6 +176,11 @@ pub async fn transcribe_meeting(
     }
 }
 
+struct RunSpeechOptions<'a> {
+    initial_prompt: Option<&'a str>,
+    language: Option<&'a str>,
+}
+
 async fn run(
     app: &AppHandle,
     state: &AppState,
@@ -176,7 +188,7 @@ async fn run(
     sources: &[SourceTrack],
     preferred_model: &str,
     diarization_enabled: bool,
-    initial_prompt: Option<&str>,
+    speech: RunSpeechOptions<'_>,
 ) -> AppResult<TranscriptionOutcome> {
     let mut tracks = Vec::with_capacity(sources.len());
     for source in sources {
@@ -213,7 +225,8 @@ async fn run(
     let mut pending: Vec<NewTranscriptSegment> = Vec::new();
     let mut skipped_blocks = 0usize;
     let mut blocks = 0usize;
-    let prompt_arc: Option<Arc<str>> = initial_prompt.map(Arc::from);
+    let prompt_arc: Option<Arc<str>> = speech.initial_prompt.map(Arc::from);
+    let language_hint = speech.language.map(str::to_owned);
 
     for (track, ranges) in tracks.iter().zip(ranges_per_track.iter()) {
         let channel = match track.channel {
@@ -265,11 +278,12 @@ async fn run(
                 let engine = Arc::clone(&engine);
                 let owned = block.to_vec();
                 let prompt = prompt_arc.clone();
+                let block_language = language_hint.clone();
                 let segments = tokio::task::spawn_blocking(move || {
                     engine.transcribe_with_options(
                         &owned,
                         AsrOptions {
-                            language: None,
+                            language: block_language.as_deref(),
                             initial_prompt: prompt.as_deref(),
                         },
                     )
@@ -384,6 +398,7 @@ pub fn spawn_live_caption_worker(
     meeting_id: String,
     audio_path: PathBuf,
     preferred_model: String,
+    language: Option<String>,
     mut cancel_rx: watch::Receiver<bool>,
 ) {
     tauri::async_runtime::spawn(async move {
@@ -427,8 +442,9 @@ pub fn spawn_live_caption_worker(
                     }
 
                     let engine_clone = Arc::clone(&engine);
+                    let chunk_language = language.clone();
                     let Ok(Ok(decoded)) = tokio::task::spawn_blocking(move || {
-                        engine_clone.transcribe(&chunk_16k, None)
+                        engine_clone.transcribe(&chunk_16k, chunk_language.as_deref())
                     }).await else {
                         continue;
                     };
