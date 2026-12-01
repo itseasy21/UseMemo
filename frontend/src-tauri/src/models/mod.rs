@@ -46,6 +46,8 @@ pub struct DownloadReport {
     pub resumed_from: u64,
 }
 
+const DOWNLOAD_HEADROOM_BYTES: u64 = 128 * 1024 * 1024;
+
 #[derive(Clone)]
 pub struct ModelDownloader {
     client: reqwest::Client,
@@ -194,6 +196,7 @@ impl ModelDownloader {
     {
         let part = partial_path(destination);
         let mut existing = fs::metadata(&part).map(|meta| meta.len()).unwrap_or(0);
+        let mut restart_reclaimable = 0;
         if existing > file.size_bytes {
             fs::remove_file(&part)?;
             existing = 0;
@@ -213,6 +216,7 @@ impl ModelDownloader {
                     "model download failed with HTTP {status}"
                 )));
             }
+            restart_reclaimable = existing;
             existing = 0;
         }
         if let Some(content_length) = response.content_length() {
@@ -223,6 +227,15 @@ impl ModelDownloader {
                     file.size_bytes
                 )));
             }
+        }
+
+        if let Some(parent) = destination.parent() {
+            ensure_download_space(
+                parent,
+                file.size_bytes.saturating_sub(existing),
+                filename,
+                restart_reclaimable,
+            )?;
         }
 
         let mut output = if resumed {
@@ -341,6 +354,41 @@ impl ModelDownloader {
             reports.push(report);
         }
         Ok(reports)
+    }
+}
+
+fn ensure_download_space(
+    directory: &Path,
+    download_bytes: u64,
+    filename: &str,
+    reclaimable_bytes: u64,
+) -> AppResult<()> {
+    let required = download_bytes.saturating_add(DOWNLOAD_HEADROOM_BYTES);
+    let available = fs2::available_space(directory)?.saturating_add(reclaimable_bytes);
+    if available < required {
+        return Err(AppError::Download(format!(
+            "not enough free disk space for {filename}: need {} ({} download plus {} safety margin), but only {} is available",
+            format_bytes(required),
+            format_bytes(download_bytes),
+            format_bytes(DOWNLOAD_HEADROOM_BYTES),
+            format_bytes(available)
+        )));
+    }
+    Ok(())
+}
+
+fn format_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["B", "KiB", "MiB", "GiB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
     }
 }
 
@@ -553,6 +601,20 @@ mod tests {
         assert!(ModelDownloader::new("http://example.com", "/tmp/models").is_err());
         assert!(ModelDownloader::new("https://huggingface.co", "/tmp/models").is_ok());
         assert!(ModelDownloader::new("http://127.0.0.1:9999", "/tmp/models").is_ok());
+    }
+
+    #[test]
+    fn disk_space_preflight_rejects_impossible_downloads() {
+        let dir = tempfile::tempdir().unwrap();
+        let error = ensure_download_space(dir.path(), u64::MAX / 2, "weights.bin", 0).unwrap_err();
+        assert!(error.to_string().contains("not enough free disk space"));
+    }
+
+    #[test]
+    fn byte_formatting_is_human_readable() {
+        assert_eq!(format_bytes(0), "0 B");
+        assert_eq!(format_bytes(1536), "1.5 KiB");
+        assert_eq!(format_bytes(2 * 1024 * 1024), "2.0 MiB");
     }
 
     #[test]

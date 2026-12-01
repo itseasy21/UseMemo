@@ -220,7 +220,24 @@ export type HardwareProfileRecord = {
 export type ModelHubResponse = {
   hardware: HardwareProfileRecord;
   accelerationMode: "auto" | "cpu" | "gpu";
+  availableBytes: number;
   models: ModelStatusRecord[];
+};
+
+export type ModelFileVerificationRecord = {
+  filename: string;
+  status: "valid" | "missing" | "size_mismatch" | "hash_mismatch" | "unreadable";
+  expectedBytes: number;
+  actualBytes: number;
+  expectedSha256: string;
+  actualSha256: string | null;
+};
+
+export type ModelVerificationReportRecord = {
+  artifactId: string;
+  valid: boolean;
+  removedBytes: number;
+  files: ModelFileVerificationRecord[];
 };
 
 export type DownloadReportRecord = {
@@ -708,6 +725,10 @@ export function setAccelerationMode(mode: "auto" | "cpu" | "gpu") {
 
 export function downloadModel(artifactId: string) {
   return invokeHost<DownloadReportRecord[]>("download_model", { artifactId });
+}
+
+export function verifyModel(artifactId: string) {
+  return invokeHost<ModelVerificationReportRecord>("verify_model", { artifactId });
 }
 
 export function cancelModelDownload(artifactId: string) {
