@@ -304,7 +304,6 @@ export function RightAssistantPanel({
     }
     handledPromptNonceRef.current = aiPromptRequest.nonce;
     const promptScope = aiPromptRequest.scope;
-    if (promptScope) setScopeToMeeting(promptScope === "meeting");
     clearAiPromptRequest();
     void runPrompt(aiPromptRequest.text, { scopeOverride: promptScope, preserveInput: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
