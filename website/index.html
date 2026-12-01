@@ -1144,8 +1144,24 @@
       function detectPreferredAsset(assets) {
         const ua = navigator.userAgent.toLowerCase();
         const platform = (navigator.platform || "").toLowerCase();
+        const userAgentData = navigator.userAgentData || {};
+        const dataPlatform = (userAgentData.platform || "").toLowerCase();
+        const mobileOrTablet =
+          userAgentData.mobile === true ||
+          dataPlatform.includes("android") ||
+          dataPlatform.includes("ios") ||
+          /android|iphone|ipad|ipod|mobile/.test(ua) ||
+          (platform === "macintel" && navigator.maxTouchPoints > 1);
+        if (mobileOrTablet) return null;
+
         if (ua.includes("windows")) return assets.windowsMsi || assets.windowsExe;
-        if (platform.includes("mac") || ua.includes("mac os x")) return assets.macArm || assets.macIntel;
+        if (platform.includes("mac") || ua.includes("mac os x")) {
+          // Mac browsers intentionally report "MacIntel" on Apple silicon too.
+          // Unless the release has only one Mac artifact, send people to the
+          // release page rather than downloading a build their Mac cannot run.
+          const macAssets = [assets.macArm, assets.macIntel].filter(Boolean);
+          return macAssets.length === 1 ? macAssets[0] : null;
+        }
         if (ua.includes("linux")) return assets.linuxAppImage || assets.linuxDeb || assets.linuxRpm;
         return null;
       }

@@ -43,3 +43,44 @@ test("Pages workflow deploys static site and refreshes release metadata", () => 
   assert.match(releaseWorkflow, /pages:\n    name: refresh public landing page\n    needs: publish\n    permissions:\n      contents: read\n      pages: write\n      id-token: write/);
 });
 
+test("preferred download detection avoids mobile devices and ambiguous Macs", () => {
+  const start = html.indexOf("      function detectPreferredAsset");
+  const end = html.indexOf("\n\n      function loadRelease", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const source = html.slice(start, end).replace(/^      /gm, "");
+  const assets = {
+    macArm: { name: "mac-arm" },
+    macIntel: { name: "mac-intel" },
+    windowsMsi: { name: "windows-msi" },
+    linuxAppImage: { name: "linux-appimage" },
+  };
+  const detect = (navigator: object) =>
+    vm.runInNewContext(`${source}; detectPreferredAsset(assets)`, { navigator, assets });
+
+  assert.equal(
+    detect({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", platform: "MacIntel", maxTouchPoints: 0 }),
+    null,
+  );
+  assert.equal(
+    detect({
+      userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/156 Safari/537.36",
+      platform: "Linux x86_64",
+      maxTouchPoints: 0,
+      userAgentData: { mobile: true, platform: "Android" },
+    }),
+    null,
+  );
+  assert.equal(
+    detect({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", platform: "MacIntel", maxTouchPoints: 5 }),
+    null,
+  );
+  assert.equal(
+    detect({ userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", platform: "Win32", maxTouchPoints: 0 }),
+    assets.windowsMsi,
+  );
+  assert.equal(
+    detect({ userAgent: "Mozilla/5.0 (X11; Linux x86_64)", platform: "Linux x86_64", maxTouchPoints: 0 }),
+    assets.linuxAppImage,
+  );
+});
