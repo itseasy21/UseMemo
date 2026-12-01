@@ -55,6 +55,52 @@ struct PreparedImage {
     missing: Option<String>,
 }
 
+pub struct BatchExportIndexEntry {
+    pub title: String,
+    pub created_at: i64,
+    pub duration_ms: i64,
+    pub folder: PathBuf,
+}
+
+/// Write a small root catalog for a batch export. The file name is branded
+/// so exporting into an existing Obsidian vault does not overwrite an
+/// unrelated index.md.
+pub fn write_batch_export_index(
+    vault_root: &Path,
+    entries: &[BatchExportIndexEntry],
+    exported_at_ms: i64,
+) -> AppResult<PathBuf> {
+    let path = vault_root.join("usememo-export-index.md");
+    let mut markdown = format!(
+        "---\ntype: usememo-export-index\nexported_at: {}\nmeeting_count: {}\n---\n\n# UseMemo export index\n\n",
+        yaml_string(&timestamp(exported_at_ms)),
+        entries.len()
+    );
+    if entries.is_empty() {
+        markdown.push_str("No meetings were exported in this batch.\n");
+    } else {
+        for entry in entries {
+            let index_path = entry.folder.join("index.md");
+            let link = relative_link(vault_root, &index_path)?;
+            let title = entry
+                .title
+                .replace('\\', "\\\\")
+                .replace('[', "\\[")
+                .replace(']', "\\]")
+                .replace(['\n', '\r'], " ");
+            markdown.push_str(&format!(
+                "- [{}]({}) · {} · {}\n",
+                title,
+                link,
+                timestamp(entry.created_at),
+                format_duration(entry.duration_ms)
+            ));
+        }
+    }
+    write_atomic(&path, markdown.as_bytes())?;
+    Ok(path)
+}
+
 pub fn export_meeting(input: ExportMeeting<'_>) -> AppResult<ExportOutcome> {
     let meeting = input.meeting;
     let folder = meeting_folder(input.vault_root, meeting);
@@ -1103,5 +1149,31 @@ mod tests {
             .join("audio/microphone.wav")
             .exists());
         assert!(!Path::new(&resaved.folder).join("audio/system.wav").exists());
+    }
+
+    #[test]
+    fn batch_export_index_links_exported_meetings() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root
+            .path()
+            .join("meetings/2026-12-02-design-review-abcdef12");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("index.md"), "# meeting").unwrap();
+        let path = write_batch_export_index(
+            root.path(),
+            &[BatchExportIndexEntry {
+                title: "Design [review]".into(),
+                created_at: 1_796_164_500_000,
+                duration_ms: 65_000,
+                folder,
+            }],
+            1_796_164_560_000,
+        )
+        .unwrap();
+        let markdown = std::fs::read_to_string(path).unwrap();
+        assert!(markdown.contains("meeting_count: 1"));
+        assert!(markdown
+            .contains(r"[Design \[review\]](meetings/2026-12-02-design-review-abcdef12/index.md)"));
+        assert!(markdown.contains("01:05"));
     }
 }

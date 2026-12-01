@@ -687,6 +687,7 @@ export type BatchExportOutcomeRecord = {
   exported: number;
   failed: number;
   copiedImages: number;
+  indexPath: string;
   errors: string[];
 };
 
