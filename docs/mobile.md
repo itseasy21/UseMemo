@@ -92,11 +92,12 @@ pnpm android:apk
 The scripts select the newest installed NDK, install the Rust target when needed, export the
 matching Android clang/linker, and pass the correct `ANDROID_ABI` plus CMake toolchain to
 transcribe.cpp. Android has pthread support inside libc rather than a separate `libpthread.so`,
-so the environment script also supplies a small linker-script shim for transcribe.cpp's generic
-Unix link manifest. The APK script patches Tauri's generated Gradle files to prefer the
-Google-hosted Maven Central mirror because the plugin portal redirect can rate limit fresh CI and
-development machines. The scripts default to `aarch64-linux-android`; pass
-`armv7-linux-androideabi` or `x86_64-linux-android` for another ABI. For manual control, source
+so the environment script supplies a small linker-script shim for transcribe.cpp's generic
+Unix link manifest. It also links `libc++abi` explicitly because the Android Rust link line uses
+`libc++_static` without the ABI archive, leaving C++ exception typeinfo undefined at runtime.
+The APK script patches Tauri's generated Gradle files to prefer the Google-hosted Maven Central
+mirror because the plugin portal redirect can rate limit fresh CI and development machines.
+The scripts default to `aarch64-linux-android`; pass `armv7-linux-androideabi` or `x86_64-linux-android` for another ABI. For manual control, source
 `scripts/android-env.sh <rust-target>` before invoking Tauri.
 
 `tauri android init` installs the Rust targets unless `--skip-targets-install` is passed.
