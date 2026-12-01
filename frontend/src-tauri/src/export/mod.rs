@@ -165,7 +165,7 @@ fn has_url_scheme(value: &str) -> bool {
         .char_indices()
         .find_map(|(index, character)| match character {
             '/' | '\\' | '?' | '#' => Some(index),
-            ':' => return Some(index),
+            ':' => Some(index),
             _ => None,
         });
     let Some(colon) = value.find(':') else {
