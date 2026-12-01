@@ -14,6 +14,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -560,11 +561,22 @@ fn format_timestamp(ms: i64) -> String {
     crate::synthesis::evidence::format_timestamp(ms)
 }
 
+static EXPORT_TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
+
 fn write_atomic(path: &Path, contents: &[u8]) -> AppResult<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let temporary = path.with_extension("md.tmp");
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("export");
+    let sequence = EXPORT_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let temporary = path.with_file_name(format!(
+        ".{file_name}.{}.{}.tmp",
+        std::process::id(),
+        sequence
+    ));
     fs::write(&temporary, contents)?;
     if fs::rename(&temporary, path).is_err() {
         let _ = fs::remove_file(path);
