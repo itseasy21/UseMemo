@@ -32,8 +32,8 @@ jobs:
         with:
           # Release packaging can run for a long time. Publish the current
           # default-branch site rather than rolling back to the release run's
-          # original push commit.
-          ref: ${{ github.event.repository.default_branch || 'main' }}
+          # original push commit; manual dispatch keeps the selected ref.
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || github.event.repository.default_branch || 'main' }}
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v6
