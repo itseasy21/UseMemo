@@ -1289,7 +1289,7 @@ impl Database {
                 s.evidence_refs_json
             FROM synthesis_items s
             JOIN meetings m ON m.id = s.meeting_id
-            WHERE s.item_type = 'action_item'
+            WHERE s.item_type = 'action_item' OR (s.owner IS NOT NULL AND s.deadline IS NOT NULL)
             ORDER BY s.is_completed ASC, m.created_at DESC, s.sort_order ASC
             LIMIT ?1
             "#,
@@ -2346,6 +2346,35 @@ mod tests {
             .unwrap();
         assert!(kept_action.is_completed);
         assert!(kept_action.is_user_edited);
+    }
+
+    #[tokio::test]
+    async fn action_queue_includes_action_like_custom_template_sections() {
+        let db = db().await;
+        let meeting = db
+            .create_meeting(CreateMeetingInput::default())
+            .await
+            .unwrap();
+        db.replace_synthesis_items(
+            &meeting.id,
+            vec![SynthesisItemDraft {
+                item_type: "plan".into(),
+                sort_order: 0,
+                content: "Schedule the follow-up visit.".into(),
+                rationale: None,
+                owner: Some("Unassigned".into()),
+                deadline: Some("Not specified".into()),
+                is_completed: false,
+                is_user_edited: false,
+                evidence_refs: vec!["T-01:00".into()],
+            }],
+        )
+        .await
+        .unwrap();
+
+        let queue = db.list_action_queue(20).await.unwrap();
+        assert_eq!(queue.len(), 1);
+        assert_eq!(queue[0].content, "Schedule the follow-up visit.");
     }
 
     #[tokio::test]
