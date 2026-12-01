@@ -27,6 +27,7 @@ type WorkspaceState = {
   homeRightTab: HomeRightTab;
   meetingRightTab: MeetingRightTab;
   aiPromptRequest: { text: string; nonce: number; scope?: "vault" | "meeting" } | null;
+  preserveAssistantOnNextNavigation: boolean;
   theme: ThemeMode;
   toasts: ToastItem[];
   speakerLabels: Record<string, string>;
@@ -51,6 +52,8 @@ type WorkspaceState = {
   setMeetingRightTab: (tab: MeetingRightTab) => void;
   triggerAiPrompt: (text: string, scope?: "vault" | "meeting") => void;
   clearAiPromptRequest: () => void;
+  preserveAssistantNavigation: () => void;
+  clearAssistantNavigationPreservation: () => void;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
   pushToast: (message: string, detail?: string, tone?: ToastTone) => void;
@@ -85,6 +88,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   homeRightTab: "chat",
   meetingRightTab: "chat",
   aiPromptRequest: null,
+  preserveAssistantOnNextNavigation: false,
   theme: DEFAULT_THEME_MODE,
   toasts: [],
   speakerLabels: {},
@@ -117,6 +121,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
     });
   },
   clearAiPromptRequest: () => set({ aiPromptRequest: null }),
+  preserveAssistantNavigation: () => set({ preserveAssistantOnNextNavigation: true }),
+  clearAssistantNavigationPreservation: () =>
+    set({ preserveAssistantOnNextNavigation: false }),
   setTheme: (theme) => set({ theme }),
   toggleTheme: () => set((state) => ({ theme: state.theme === "dark" ? "light" : "dark" })),
   pushToast: (message, detail, tone = "default") => {

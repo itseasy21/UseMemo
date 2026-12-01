@@ -198,6 +198,9 @@ export function CommandPalette() {
   const pushToast = useWorkspaceStore((state) => state.pushToast);
   const toggleTheme = useWorkspaceStore((state) => state.toggleTheme);
   const triggerAiPrompt = useWorkspaceStore((state) => state.triggerAiPrompt);
+  const preserveAssistantNavigation = useWorkspaceStore(
+    (state) => state.preserveAssistantNavigation,
+  );
   const theme = useWorkspaceStore((state) => state.theme);
 
   const [native, setNative] = useState(false);
@@ -430,6 +433,7 @@ export function CommandPalette() {
             onSelect: () => {
               closePalette();
               if (pathname?.startsWith("/models")) {
+                preserveAssistantNavigation();
                 router.push("/");
               }
               triggerAiPrompt(trimmedQuery, "vault");
