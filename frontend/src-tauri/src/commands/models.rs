@@ -161,7 +161,10 @@ pub async fn verify_model(
                 .iter()
                 .find(|entry| entry.filename == file.filename)
                 .expect("every artifact file is verified");
-            if verification.status == ModelFileVerificationStatus::Valid {
+            if matches!(
+                verification.status,
+                ModelFileVerificationStatus::Valid | ModelFileVerificationStatus::Unreadable
+            ) {
                 continue;
             }
             let path = artifact.local_path(&state.paths.models_dir, &file.filename);
