@@ -7,7 +7,7 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/GPL--3.0-open%20source-8d76ff?style=for-the-badge" alt="GPL-3.0 open source license" /></a>
     <a href="https://github.com/itseasy21/UseMemo/releases/latest"><img src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-desktop-35d6d0?style=for-the-badge" alt="macOS, Windows, and Linux desktop" /></a>
   </p>
-  <p><strong><a href="https://github.com/itseasy21/UseMemo/releases/latest">Download UseMemo</a> · <a href="https://itseasy21.github.io/UseMemo/">Website</a> · <a href="https://github.com/itseasy21/UseMemo/releases">Release notes</a></strong></p>
+  <p><strong><a href="https://github.com/itseasy21/UseMemo/releases/latest">Download UseMemo</a> · <a href="https://usememo.shubham-mathur.me/">Website</a> · <a href="https://github.com/itseasy21/UseMemo/releases">Release notes</a></strong></p>
 </div>
 
 ---
@@ -82,7 +82,7 @@ UseMemo is a desktop app for **macOS, Windows, and Linux**. Exact capture permis
 
 ## Project links
 
-- **Website:** [itseasy21.github.io/UseMemo](https://itseasy21.github.io/UseMemo/)
+- **Website:** [usememo.shubham-mathur.me](https://usememo.shubham-mathur.me/)
 - **Downloads:** [GitHub Releases](https://github.com/itseasy21/UseMemo/releases/latest)
 - **Contributor setup:** [DEVELOPMENT.md](DEVELOPMENT.md)
 - **Architecture and technical documentation:** [docs/](docs/)
