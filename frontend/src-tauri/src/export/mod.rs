@@ -34,6 +34,7 @@ pub struct ExportMeeting<'a> {
     pub synthesis: &'a [SynthesisItem],
     pub vault_root: &'a Path,
     pub exported_at_ms: i64,
+    pub include_audio: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -45,6 +46,7 @@ pub struct ExportOutcome {
     pub html_path: String,
     pub html_bytes: usize,
     pub copied_images: usize,
+    pub copied_audio_files: usize,
     pub missing_images: Vec<String>,
 }
 
@@ -94,6 +96,25 @@ pub fn export_meeting(input: ExportMeeting<'_>) -> AppResult<ExportOutcome> {
         });
     }
 
+    let mut copied_audio_files = 0usize;
+    if input.include_audio {
+        let audio_dir = folder.join("audio");
+        for (source, filename) in [
+            (meeting.audio_file_path.as_deref(), "microphone.wav"),
+            (meeting.system_audio_file_path.as_deref(), "system.wav"),
+        ] {
+            let Some(source) = source.map(Path::new) else {
+                continue;
+            };
+            if !source.is_file() {
+                continue;
+            }
+            fs::create_dir_all(&audio_dir)?;
+            fs::copy(source, audio_dir.join(filename))?;
+            copied_audio_files += 1;
+        }
+    }
+
     let markdown = render_markdown(&input, &images);
     let markdown_path = folder.join("index.md");
     write_atomic(&markdown_path, markdown.as_bytes())?;
@@ -113,6 +134,7 @@ pub fn export_meeting(input: ExportMeeting<'_>) -> AppResult<ExportOutcome> {
         html_path: html_path.to_string_lossy().into_owned(),
         html_bytes: html.len(),
         copied_images: copied,
+        copied_audio_files,
         missing_images: missing,
     })
 }
@@ -809,6 +831,7 @@ mod tests {
             synthesis: &synthesis_items,
             vault_root: vault.path(),
             exported_at_ms: 1_763_097_700_000,
+            include_audio: false,
         })
         .unwrap();
 
@@ -871,6 +894,7 @@ mod tests {
             synthesis: &[],
             vault_root: vault.path(),
             exported_at_ms: 0,
+            include_audio: false,
         })
         .unwrap();
         assert_eq!(outcome.copied_images, 1);
@@ -899,6 +923,7 @@ mod tests {
             synthesis: &[],
             vault_root: vault.path(),
             exported_at_ms: 0,
+            include_audio: false,
         })
         .unwrap();
         assert_eq!(outcome.copied_images, 1);
@@ -961,6 +986,7 @@ mod tests {
             synthesis: &[],
             vault_root: vault.path(),
             exported_at_ms: 0,
+            include_audio: false,
         })
         .unwrap();
         let html = fs::read_to_string(&outcome.html_path).unwrap();
@@ -1017,5 +1043,39 @@ mod tests {
     #[test]
     fn markdown_table_cells_escape_pipes() {
         assert_eq!(table_cell("a | b\nc"), "a \\| b c");
+    }
+    #[test]
+    fn export_can_copy_meeting_audio() {
+        let source_dir = tempfile::tempdir().unwrap();
+        let export_root = tempfile::tempdir().unwrap();
+        let brand = Brand::embedded().unwrap();
+        let mut meeting = meeting();
+        let mic = source_dir.path().join("mic.wav");
+        let system = source_dir.path().join("system.wav");
+        fs::write(&mic, b"mic").unwrap();
+        fs::write(&system, b"system").unwrap();
+        meeting.audio_file_path = Some(mic.to_string_lossy().into_owned());
+        meeting.system_audio_file_path = Some(system.to_string_lossy().into_owned());
+
+        let outcome = export_meeting(ExportMeeting {
+            brand: &brand,
+            meeting: &meeting,
+            notes: &[],
+            transcript: &[],
+            screenshots: &[],
+            synthesis: &[],
+            vault_root: export_root.path(),
+            exported_at_ms: 0,
+            include_audio: true,
+        })
+        .unwrap();
+
+        assert_eq!(outcome.copied_audio_files, 2);
+        assert!(Path::new(&outcome.folder)
+            .join("audio/microphone.wav")
+            .is_file());
+        assert!(Path::new(&outcome.folder)
+            .join("audio/system.wav")
+            .is_file());
     }
 }
