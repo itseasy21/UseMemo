@@ -362,19 +362,9 @@ fn run_generation<W: Write>(
 }
 
 fn can_retry_prestream_on_cpu(message: &str) -> bool {
-    let prestream = message.starts_with("cannot allocate llama context")
-        || message.starts_with("batch add failed")
-        || message.starts_with("prompt decode failed");
-    if !prestream {
-        return false;
-    }
-    let lower = message.to_lowercase();
     message.starts_with("cannot allocate llama context")
-        || lower.contains("out of memory")
-        || lower.contains("failed to allocate")
-        || lower.contains("allocation failed")
-        || lower.contains("device memory")
-        || lower.contains("vk_error_out_of")
+        || message.starts_with("batch add failed")
+        || message.starts_with("prompt decode failed")
 }
 
 fn send_response<W: Write>(writer: &mut W, response: &WorkerResponse) -> Result<(), String> {
@@ -617,7 +607,7 @@ mod tests {
         assert!(can_retry_prestream_on_cpu(
             "prompt decode failed: allocation failed"
         ));
-        assert!(!can_retry_prestream_on_cpu(
+        assert!(can_retry_prestream_on_cpu(
             "batch add failed: invalid token"
         ));
         assert!(!can_retry_prestream_on_cpu(
