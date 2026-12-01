@@ -48,6 +48,7 @@ fn synthetic_35_second_session_exports_four_relative_webp_screenshots() {
         diarization_enabled: false,
         screenshot_interval_sec: 10,
         asr_model_id: "parakeet-tdt-0.6b-v3".into(),
+        asr_language: "en".into(),
         slm_model_id: "gemma-4-e2b-it".into(),
         manual_notes_raw_md: String::new(),
         folder_id: None,
