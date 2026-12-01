@@ -477,6 +477,8 @@ export function renderTauriConfig(manifest: BrandManifest, version = "0.1.0"): s
         webviewInstallMode: { type: "embedBootstrapper", silent: true },
       },
       linux: {
+        deb: { depends: ["libvulkan1"] },
+        rpm: { depends: ["vulkan-loader"] },
         appimage: { bundleMediaFramework: false },
       },
       createUpdaterArtifacts: false,
