@@ -125,6 +125,7 @@ export function RightAssistantPanel({
   const rightPanelOpen = useWorkspaceStore((state) => state.rightPanelOpen);
   const setRightPanelOpen = useWorkspaceStore((state) => state.setRightPanelOpen);
   const aiPromptRequest = useWorkspaceStore((state) => state.aiPromptRequest);
+  const clearAiPromptRequest = useWorkspaceStore((state) => state.clearAiPromptRequest);
   const seek = usePlayerStore((state) => state.seek);
 
   const [input, setInput] = useState("");
@@ -135,6 +136,7 @@ export function RightAssistantPanel({
   const [mobileSheet, setMobileSheet] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const activeStreamRef = useRef<string | null>(null);
+  const handledPromptNonceRef = useRef(0);
   const panelRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -189,7 +191,7 @@ export function RightAssistantPanel({
   }, [meeting, scopeToMeeting]);
 
   const runPrompt = useCallback(
-    async (rawText: string) => {
+    async (rawText: string, options?: { scopeOverride?: "vault" | "meeting" }) => {
       const trimmed = rawText.trim();
       if (!trimmed || thinking) return;
 
@@ -205,7 +207,10 @@ export function RightAssistantPanel({
       setInput("");
       setThinking(true);
 
-      const meetingScoped = Boolean(meeting && scopeToMeeting);
+      const meetingScoped = Boolean(
+        meeting &&
+          (options?.scopeOverride ? options.scopeOverride === "meeting" : scopeToMeeting),
+      );
       const targetMeetingId = meetingScoped && meeting && !meeting.isDemo ? meeting.id : null;
 
       try {
@@ -292,8 +297,12 @@ export function RightAssistantPanel({
   );
 
   useEffect(() => {
-    if (!aiPromptRequest) return;
-    void runPrompt(aiPromptRequest.text);
+    if (!aiPromptRequest || handledPromptNonceRef.current === aiPromptRequest.nonce) return;
+    handledPromptNonceRef.current = aiPromptRequest.nonce;
+    const promptScope = aiPromptRequest.scope;
+    if (promptScope) setScopeToMeeting(promptScope === "meeting");
+    clearAiPromptRequest();
+    void runPrompt(aiPromptRequest.text, { scopeOverride: promptScope });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aiPromptRequest?.nonce]);
 

@@ -52,7 +52,14 @@ export function AppShell({
       }
     };
 
-    collapseForMobile();
+    if (!desktopQuery.matches) {
+      const state = useWorkspaceStore.getState();
+      if (state.preserveAssistantOnNextNavigation) {
+        state.clearAssistantNavigationPreservation();
+      } else {
+        setRightPanelOpen(false);
+      }
+    }
     desktopQuery.addEventListener("change", collapseForMobile);
     return () => desktopQuery.removeEventListener("change", collapseForMobile);
   }, [setRightPanelOpen]);

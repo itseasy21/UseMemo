@@ -26,7 +26,8 @@ type WorkspaceState = {
   rightPanelOpen: boolean;
   homeRightTab: HomeRightTab;
   meetingRightTab: MeetingRightTab;
-  aiPromptRequest: { text: string; nonce: number } | null;
+  aiPromptRequest: { text: string; nonce: number; scope?: "vault" | "meeting" } | null;
+  preserveAssistantOnNextNavigation: boolean;
   theme: ThemeMode;
   toasts: ToastItem[];
   speakerLabels: Record<string, string>;
@@ -49,7 +50,10 @@ type WorkspaceState = {
   toggleRightPanel: () => void;
   setHomeRightTab: (tab: HomeRightTab) => void;
   setMeetingRightTab: (tab: MeetingRightTab) => void;
-  triggerAiPrompt: (text: string) => void;
+  triggerAiPrompt: (text: string, scope?: "vault" | "meeting") => void;
+  clearAiPromptRequest: () => void;
+  preserveAssistantNavigation: () => void;
+  clearAssistantNavigationPreservation: () => void;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
   pushToast: (message: string, detail?: string, tone?: ToastTone) => void;
@@ -84,6 +88,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   homeRightTab: "chat",
   meetingRightTab: "chat",
   aiPromptRequest: null,
+  preserveAssistantOnNextNavigation: false,
   theme: DEFAULT_THEME_MODE,
   toasts: [],
   speakerLabels: {},
@@ -106,15 +111,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   toggleRightPanel: () => set((state) => ({ rightPanelOpen: !state.rightPanelOpen })),
   setHomeRightTab: (homeRightTab) => set({ homeRightTab, rightPanelOpen: true }),
   setMeetingRightTab: (meetingRightTab) => set({ meetingRightTab, rightPanelOpen: true }),
-  triggerAiPrompt: (text) => {
+  triggerAiPrompt: (text, scope) => {
     promptNonce += 1;
     set({
       rightPanelOpen: true,
       homeRightTab: "chat",
       meetingRightTab: "chat",
-      aiPromptRequest: { text, nonce: promptNonce },
+      aiPromptRequest: { text, nonce: promptNonce, scope },
     });
   },
+  clearAiPromptRequest: () => set({ aiPromptRequest: null }),
+  preserveAssistantNavigation: () => set({ preserveAssistantOnNextNavigation: true }),
+  clearAssistantNavigationPreservation: () =>
+    set({ preserveAssistantOnNextNavigation: false }),
   setTheme: (theme) => set({ theme }),
   toggleTheme: () => set((state) => ({ theme: state.theme === "dark" ? "light" : "dark" })),
   pushToast: (message, detail, tone = "default") => {

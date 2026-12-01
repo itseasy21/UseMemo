@@ -1220,7 +1220,7 @@ export function MeetingStudio({
                         <button
                           key={prompt}
                           type="button"
-                          onClick={() => triggerAiPrompt(prompt)}
+                          onClick={() => triggerAiPrompt(prompt, "meeting")}
                           className="glass-subtle rounded-full px-3.5 py-1.5 text-xs font-medium text-text-primary transition hover:border-accent-primary/45 hover:bg-accent-primary/10"
                         >
                           {prompt}
