@@ -400,6 +400,94 @@ impl Brand {
                     ],
                 });
             }
+            Some("interview") => {
+                copy.manifest.synthesis_template = Some(SynthesisTemplate {
+                    name: "Interview".into(),
+                    sections: vec![
+                        SynthesisTemplateSection {
+                            key: "candidate_context".into(),
+                            label: "Candidate Context".into(),
+                            kind: SynthesisSectionKind::Bullets,
+                            description: Some("Role, goals, background, and constraints.".into()),
+                        },
+                        SynthesisTemplateSection {
+                            key: "evidence_and_examples".into(),
+                            label: "Evidence & Examples".into(),
+                            kind: SynthesisSectionKind::Bullets,
+                            description: Some(
+                                "Specific examples, qualifications, and supporting details.".into(),
+                            ),
+                        },
+                        SynthesisTemplateSection {
+                            key: "concerns_and_open_questions".into(),
+                            label: "Concerns & Open Questions".into(),
+                            kind: SynthesisSectionKind::Bullets,
+                            description: Some("Doubts, gaps, and unresolved questions.".into()),
+                        },
+                    ],
+                });
+            }
+            Some("sales") => {
+                copy.manifest.synthesis_template = Some(SynthesisTemplate {
+                    name: "Sales Call".into(),
+                    sections: vec![
+                        SynthesisTemplateSection {
+                            key: "customer_needs".into(),
+                            label: "Customer Needs".into(),
+                            kind: SynthesisSectionKind::Bullets,
+                            description: Some(
+                                "Problems, requirements, priorities, and success criteria.".into(),
+                            ),
+                        },
+                        SynthesisTemplateSection {
+                            key: "objections_and_risks".into(),
+                            label: "Objections & Risks".into(),
+                            kind: SynthesisSectionKind::Bullets,
+                            description: Some(
+                                "Concerns, competitors, budget constraints, and blockers.".into(),
+                            ),
+                        },
+                        SynthesisTemplateSection {
+                            key: "buying_signals".into(),
+                            label: "Buying Signals".into(),
+                            kind: SynthesisSectionKind::Bullets,
+                            description: Some(
+                                "Positive intent, urgency, stakeholders, and decision process."
+                                    .into(),
+                            ),
+                        },
+                    ],
+                });
+            }
+            Some("lecture") => {
+                copy.manifest.synthesis_template = Some(SynthesisTemplate {
+                    name: "Lecture".into(),
+                    sections: vec![
+                        SynthesisTemplateSection {
+                            key: "key_concepts".into(),
+                            label: "Key Concepts".into(),
+                            kind: SynthesisSectionKind::Bullets,
+                            description: Some("Core ideas, definitions, and frameworks.".into()),
+                        },
+                        SynthesisTemplateSection {
+                            key: "examples_and_evidence".into(),
+                            label: "Examples & Evidence".into(),
+                            kind: SynthesisSectionKind::Bullets,
+                            description: Some(
+                                "Examples, demonstrations, data, and supporting evidence.".into(),
+                            ),
+                        },
+                        SynthesisTemplateSection {
+                            key: "questions_to_review".into(),
+                            label: "Questions to Review".into(),
+                            kind: SynthesisSectionKind::Bullets,
+                            description: Some(
+                                "Open questions, unclear points, and topics to revisit.".into(),
+                            ),
+                        },
+                    ],
+                });
+            }
             Some("general") => {
                 copy.manifest.synthesis_template = None;
             }

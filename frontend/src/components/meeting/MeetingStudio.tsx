@@ -59,6 +59,9 @@ const TEMPLATES = [
   { id: "soap", label: "Clinical SOAP" },
   { id: "exec", label: "Executive Brief" },
   { id: "sync", label: "1:1 Check-in" },
+  { id: "interview", label: "Interview" },
+  { id: "sales", label: "Sales Call" },
+  { id: "lecture", label: "Lecture" },
 ] as const;
 
 function EditableDecisionBullet({

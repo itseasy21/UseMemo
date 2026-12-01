@@ -27,7 +27,17 @@ OUTPUT SHAPE:
 Deterministic decoding is enforced: temperature=0.0, top_p=1.0, top_k=1."#;
 
 fn render_template_system_prompt(product_name: &str, tpl: &SynthesisTemplate) -> String {
-    let mut shape_lines = Vec::with_capacity(tpl.sections.len());
+    let mut shape_lines = Vec::with_capacity(tpl.sections.len() + 3);
+    shape_lines
+        .push(r#"  "summary": [{"content": "string", "evidenceIds": ["T-MM:SS"]}]"#.to_string());
+    shape_lines.push(
+        r#"  "decisions": [{"content": "string", "rationale": "string", "evidenceIds": ["N-L#"]}]"#
+            .to_string(),
+    );
+    shape_lines.push(
+        r#"  "actionItems": [{"content": "string", "owner": "string", "deadline": "string", "evidenceIds": ["T-MM:SS"]}]"#
+            .to_string(),
+    );
     for sec in &tpl.sections {
         let item_shape = match sec.kind {
             SynthesisSectionKind::Bullets => {

@@ -233,7 +233,6 @@ fn context_for_question(
 /// the local SLM returns zero grounded claims (e.g. short casual takes) or is
 /// not yet installed.
 fn build_extractive_fallback(
-    brand: &Brand,
     notes: &[NoteBlock],
     transcript: &[TranscriptSegment],
     screenshots: &[Screenshot],
@@ -331,43 +330,6 @@ fn build_extractive_fallback(
         }
     }
 
-    // 4. If a custom synthesis template (e.g. Clinical SOAP, Executive Brief, 1:1 Check-in)
-    // is active, also populate the template's custom section keys with grounded items.
-    if let Some(tpl) = &brand.manifest().synthesis_template {
-        for (idx, section) in tpl.sections.iter().enumerate() {
-            let key = section
-                .key
-                .trim()
-                .to_ascii_lowercase()
-                .replace(|c: char| !c.is_alphanumeric(), "_")
-                .trim_matches('_')
-                .to_string();
-            if key.is_empty()
-                || matches!(
-                    key.as_str(),
-                    "summary" | "decisions" | "decision" | "action_items" | "action_item"
-                )
-            {
-                continue;
-            }
-            if let Some(seg) = transcript.get(idx * 2).or_else(|| transcript.first()) {
-                let ref_tag = format!("T-{}#{}", format_mm_ss(seg.start_ms), seg.seq_no);
-                items.push(SynthesisItemDraft {
-                    item_type: key,
-                    sort_order: order,
-                    content: format!("{}: {}", seg.speaker_label, seg.text.trim()),
-                    rationale: None,
-                    owner: None,
-                    deadline: None,
-                    is_completed: false,
-                    is_user_edited: false,
-                    evidence_refs: vec![ref_tag],
-                });
-                order += 1;
-            }
-        }
-    }
-
     let count = items.len();
     VerifiedSynthesis {
         items,
@@ -383,7 +345,7 @@ fn build_extractive_fallback(
 }
 
 async fn build_llm_assisted_fallback(
-    brand: &Brand,
+    _brand: &Brand,
     engine: &dyn SynthesisEngine,
     meeting_title: &str,
     context_text: &str,
@@ -391,7 +353,7 @@ async fn build_llm_assisted_fallback(
     transcript: &[TranscriptSegment],
     screenshots: &[Screenshot],
 ) -> VerifiedSynthesis {
-    let mut base = build_extractive_fallback(brand, notes, transcript, screenshots);
+    let mut base = build_extractive_fallback(notes, transcript, screenshots);
     if engine.engine_id() == "unavailable" || transcript.is_empty() {
         return base;
     }
