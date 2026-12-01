@@ -223,6 +223,11 @@ footer {{ margin-top: 40px; color: light-dark(#64748b, #94a3b8); font-size: 0.86
     )
 }
 
+fn starts_with_code_fence(content: &str) -> bool {
+    let trimmed = content.trim_start();
+    trimmed.starts_with("```") || trimmed.starts_with("~~~")
+}
+
 fn render_markdown(input: &ExportMeeting<'_>, images: &[PreparedImage]) -> String {
     let meeting = input.meeting;
     let manifest = input.brand.manifest();
@@ -393,6 +398,13 @@ fn render_markdown(input: &ExportMeeting<'_>, images: &[PreparedImage]) -> Strin
                 "heading" => out.push_str(&format!("### {}\n\n", note.content_md.trim())),
                 "quote" => out.push_str(&format!("> {}\n\n", note.content_md.trim())),
                 "bullet" => out.push_str(&format!("- {}\n", note.content_md.trim())),
+                _ if prefix.is_some() && starts_with_code_fence(&note.content_md) => {
+                    out.push_str(&format!(
+                        "{}\n\n{}\n\n",
+                        prefix.as_deref().unwrap_or(""),
+                        note.content_md.trim()
+                    ));
+                }
                 _ => out.push_str(&format!(
                     "{}{}\n\n",
                     prefix.as_deref().unwrap_or(""),
