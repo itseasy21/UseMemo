@@ -34,6 +34,12 @@ test("Pages workflow deploys static site and refreshes release metadata", () => 
   assert.match(workflow, /actions\/configure-pages@v6/);
   assert.match(workflow, /actions\/upload-pages-artifact@v5/);
   assert.match(workflow, /actions\/deploy-pages@v5/);
+  assert.match(workflow, /workflow_call:/);
   assert.match(workflow, /website\/release\.json/);
   assert.match(workflow, /release:\n    types:\n      - published/);
+
+  const releaseWorkflow = fs.readFileSync(".github/workflows/release.yml", "utf8");
+  assert.match(releaseWorkflow, /uses: \.\/\.github\/workflows\/pages\.yml/);
+  assert.match(releaseWorkflow, /pages:\n    name: refresh public landing page\n    needs: publish\n    permissions:\n      contents: read\n      pages: write\n      id-token: write/);
 });
+

@@ -172,3 +172,12 @@ jobs:
             --notes "Automated release built from commit $SHA." \
             --verify-tag \
             "${args[@]}"
+
+  pages:
+    name: refresh public landing page
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
