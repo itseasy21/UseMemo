@@ -1086,6 +1086,7 @@ pub struct BatchExportOutcome {
     pub exported: usize,
     pub failed: usize,
     pub copied_images: usize,
+    pub index_path: String,
     pub errors: Vec<String>,
 }
 
@@ -1103,8 +1104,10 @@ pub async fn export_all_meetings(
         exported: 0,
         failed: 0,
         copied_images: 0,
+        index_path: String::new(),
         errors: Vec::new(),
     };
+    let mut catalog_entries = Vec::new();
 
     for meeting in meetings {
         match state.db.get_meeting(&meeting.id).await {
@@ -1121,6 +1124,8 @@ pub async fn export_all_meetings(
         let exported_at_ms = Utc::now().timestamp_millis();
         let title = meeting.title.clone();
         let meeting_id = meeting.id.clone();
+        let meeting_created_at = meeting.created_at;
+        let meeting_duration_ms = meeting.duration_ms;
         let result = tokio::task::spawn_blocking(move || {
             crate::export::export_meeting(crate::export::ExportMeeting {
                 brand: &brand,
@@ -1141,6 +1146,12 @@ pub async fn export_all_meetings(
                     outcome.exported += 1;
                     outcome.copied_images =
                         outcome.copied_images.saturating_add(item.copied_images);
+                    catalog_entries.push(crate::export::BatchExportIndexEntry {
+                        title: title.clone(),
+                        created_at: meeting_created_at,
+                        duration_ms: meeting_duration_ms,
+                        folder: PathBuf::from(item.folder),
+                    });
                 }
                 Err(AppError::NotFound(_)) => {
                     let folder = item.folder.clone();
@@ -1166,6 +1177,16 @@ pub async fn export_all_meetings(
             }
         }
     }
+    let index_path = tokio::task::spawn_blocking(move || {
+        crate::export::write_batch_export_index(
+            &vault_root,
+            &catalog_entries,
+            Utc::now().timestamp_millis(),
+        )
+    })
+    .await
+    .map_err(|error| AppError::Invalid(format!("export index task failed: {error}")))??;
+    outcome.index_path = index_path.to_string_lossy().into_owned();
     Ok(outcome)
 }
 

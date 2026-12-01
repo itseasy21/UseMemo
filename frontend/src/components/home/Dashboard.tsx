@@ -55,7 +55,7 @@ export function Dashboard() {
         if (outcome.failed === 0) {
           pushToast(
             "Exported meeting library",
-            `${outcome.exported} meetings · ${outcome.copiedImages} slide assets`,
+            `${outcome.exported} meetings · catalog · ${outcome.copiedImages} slide assets`,
             "success",
           );
         } else {
