@@ -36,6 +36,7 @@ test("Pages workflow deploys static site and refreshes release metadata", () => 
   assert.match(workflow, /actions\/deploy-pages@v5/);
   assert.match(workflow, /workflow_call:/);
   assert.match(workflow, /website\/release\.json/);
+  assert.ok(workflow.includes("ref: ${{ github.event.repository.default_branch || 'main' }}"));
   assert.match(workflow, /release:\n    types:\n      - published/);
 
   const releaseWorkflow = fs.readFileSync(".github/workflows/release.yml", "utf8");
