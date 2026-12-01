@@ -183,9 +183,11 @@ export function OnboardingWizard() {
   }, open);
 
   const complete = useCallback(() => {
+    setSelectedAsrModel(selectedAsr);
+    setSelectedModel(selectedSlm);
     window.localStorage.setItem(COMPLETED_KEY, "1");
     closeOnboarding();
-  }, [closeOnboarding]);
+  }, [closeOnboarding, selectedAsr, selectedSlm, setSelectedAsrModel, setSelectedModel]);
 
   const asrModels = useMemo<SetupModel[]>(() => {
     const order = ["parakeet-unified-en", "whisper-small", "whisper-large-v3-turbo"];
@@ -311,6 +313,7 @@ export function OnboardingWizard() {
             aria-pressed={active}
             onClick={() => choose(id)}
             onKeyDown={(event) => {
+              if (event.target !== event.currentTarget) return;
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
                 choose(id);

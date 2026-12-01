@@ -64,6 +64,15 @@ type WorkspaceState = {
 let toastCounter = 0;
 let promptNonce = 0;
 
+function storedValue(key: string, fallback: string): string {
+  if (typeof window === "undefined") return fallback;
+  return window.localStorage.getItem(key) || fallback;
+}
+
+function storeValue(key: string, value: string) {
+  if (typeof window !== "undefined") window.localStorage.setItem(key, value);
+}
+
 export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   sidebarCollapsed: false,
   mobileNavOpen: false,
@@ -78,8 +87,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   theme: DEFAULT_THEME_MODE,
   toasts: [],
   speakerLabels: {},
-  selectedModelId: "qwen3.5-4b",
-  selectedAsrModelId: "whisper-small",
+  selectedModelId: storedValue("usememo.model.slm", "qwen3.5-4b"),
+  selectedAsrModelId: storedValue("usememo.model.asr", "whisper-small"),
   selectedMicrophone: "",
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
@@ -128,8 +137,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
       delete next[`${meetingId}:${speakerId}`];
       return { speakerLabels: next };
     }),
-  setSelectedModel: (selectedModelId) => set({ selectedModelId }),
-  setSelectedAsrModel: (selectedAsrModelId) => set({ selectedAsrModelId }),
+  setSelectedModel: (selectedModelId) => {
+    storeValue("usememo.model.slm", selectedModelId);
+    set({ selectedModelId });
+  },
+  setSelectedAsrModel: (selectedAsrModelId) => {
+    storeValue("usememo.model.asr", selectedAsrModelId);
+    set({ selectedAsrModelId });
+  },
   setSelectedMicrophone: (selectedMicrophone) => set({ selectedMicrophone }),
 }));
 
