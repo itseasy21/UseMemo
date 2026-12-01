@@ -758,12 +758,23 @@ fn samples_to_ms(samples: usize) -> i64 {
     (samples as i128 * 1_000 / 16_000) as i64
 }
 
-fn asr_model_supports_language(model_id: &str, language: Option<&str>) -> bool {
-    let explicit_english = language.is_some_and(|language| {
-        let normalized = language.to_ascii_lowercase();
-        normalized == "en" || normalized.starts_with("en-")
-    });
-    explicit_english || !model_id.starts_with("parakeet")
+fn asr_model_supports_language(
+    model_id: &str,
+    preferred_model: &str,
+    language: Option<&str>,
+) -> bool {
+    if !model_id.starts_with("parakeet") {
+        return true;
+    }
+    match language {
+        Some(language) => {
+            let normalized = language.to_ascii_lowercase();
+            normalized == "en" || normalized.starts_with("en-")
+        }
+        // Legacy rows did not record a language. Keep an explicitly selected
+        // English-only model usable there, but never silently fall back to it.
+        None => model_id == preferred_model,
+    }
 }
 
 /// Return a cached engine, loading the installed model on first use and caching
@@ -787,7 +798,7 @@ async fn engine_for(
     let resolved_target: Option<String> = None;
 
     if let Some(cached) = cache.as_mut() {
-        if asr_model_supports_language(&cached.model_id, language)
+        if asr_model_supports_language(&cached.model_id, preferred_model, language)
             && (cached.model_id == preferred_model
                 || resolved_target
                     .as_deref()
@@ -936,7 +947,8 @@ fn installed_asr_model(
         normalized != "en" && !normalized.starts_with("en-")
     });
     if needs_multilingual {
-        candidates.retain(|artifact| asr_model_supports_language(&artifact.id, language));
+        candidates
+            .retain(|artifact| asr_model_supports_language(&artifact.id, preferred, language));
     }
 
     candidates.sort_by_key(|artifact| {
@@ -1274,18 +1286,38 @@ mod tests {
     fn parakeet_requires_explicit_english() {
         assert!(asr_model_supports_language(
             "parakeet-unified-en",
+            "parakeet-unified-en",
             Some("en")
         ));
         assert!(asr_model_supports_language(
             "parakeet-unified-en",
+            "whisper-small",
             Some("en-US")
         ));
-        assert!(!asr_model_supports_language("parakeet-unified-en", None));
+        assert!(asr_model_supports_language(
+            "parakeet-unified-en",
+            "parakeet-unified-en",
+            None
+        ));
         assert!(!asr_model_supports_language(
+            "parakeet-unified-en",
+            "whisper-small",
+            None
+        ));
+        assert!(!asr_model_supports_language(
+            "parakeet-unified-en",
             "parakeet-unified-en",
             Some("es")
         ));
-        assert!(asr_model_supports_language("whisper-small", None));
-        assert!(asr_model_supports_language("whisper-small", Some("hi")));
+        assert!(asr_model_supports_language(
+            "whisper-small",
+            "whisper-small",
+            None
+        ));
+        assert!(asr_model_supports_language(
+            "whisper-small",
+            "whisper-small",
+            Some("hi")
+        ));
     }
 }
