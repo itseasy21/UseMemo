@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Utc;
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Mutex;
 
@@ -107,6 +108,96 @@ pub async fn delete_meeting(state: State<'_, AppState>, meeting_id: String) -> A
 
     tracing::info!(meeting_id = %meeting_id, "deleted meeting and associated media/exports");
     Ok(())
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioRemovalOutcome {
+    pub meeting: Meeting,
+    pub removed_files: usize,
+    pub removed_bytes: u64,
+}
+
+fn remove_audio_files(paths: Vec<String>) -> std::io::Result<(usize, u64)> {
+    let mut removed_files = 0usize;
+    let mut removed_bytes = 0u64;
+    for raw in paths {
+        let path = std::path::PathBuf::from(&raw);
+        match std::fs::metadata(&path) {
+            Ok(metadata) if metadata.is_file() => {
+                let bytes = metadata.len();
+                std::fs::remove_file(&path)?;
+                removed_files += 1;
+                removed_bytes = removed_bytes.saturating_add(bytes);
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok((removed_files, removed_bytes))
+}
+
+/// Remove large capture archives while preserving the transcript, notes,
+/// screenshots, synthesis, and meeting metadata.
+#[tauri::command]
+pub async fn delete_meeting_audio(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    meeting_id: String,
+) -> AppResult<AudioRemovalOutcome> {
+    {
+        let active = state.recording.lock().await;
+        if active
+            .as_ref()
+            .is_some_and(|runtime| runtime.meeting_id == meeting_id)
+        {
+            return Err(AppError::Capture(
+                "stop the active recording before removing its audio".into(),
+            ));
+        }
+    }
+
+    let meeting = state.db.get_meeting(&meeting_id).await?;
+    let mut paths = Vec::new();
+    for raw in [
+        meeting.audio_file_path.as_deref(),
+        meeting.system_audio_file_path.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if !paths.iter().any(|existing: &String| existing == raw) {
+            paths.push(raw.to_string());
+        }
+    }
+    if paths.is_empty() {
+        return Err(AppError::Invalid(
+            "this meeting does not have retained audio".into(),
+        ));
+    }
+
+    let (removed_files, removed_bytes) =
+        tokio::task::spawn_blocking(move || remove_audio_files(paths))
+            .await
+            .map_err(|error| AppError::Invalid(format!("audio cleanup task failed: {error}")))??;
+
+    state
+        .db
+        .set_audio_file_paths(&meeting_id, None, None, 0)
+        .await?;
+    let updated = state.db.get_meeting(&meeting_id).await?;
+    let _ = app.emit(
+        crate::events::MEETING_CHANGED,
+        crate::events::MeetingChangedPayload {
+            meeting: updated.clone(),
+        },
+    );
+    Ok(AudioRemovalOutcome {
+        meeting: updated,
+        removed_files,
+        removed_bytes,
+    })
 }
 
 /// Remove a meeting that never entered recording. Unlike user-initiated
@@ -736,4 +827,31 @@ pub fn audio_capabilities_for(state: &AppState) -> AudioCapabilities {
 #[tauri::command]
 pub fn request_system_audio_access() -> bool {
     request_system_audio_permission()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::remove_audio_files;
+
+    #[test]
+    fn audio_removal_deletes_existing_files_and_ignores_missing_paths() {
+        let directory = tempfile::tempdir().unwrap();
+        let microphone = directory.path().join("audio.wav");
+        let system = directory.path().join("audio-system.wav");
+        std::fs::write(&microphone, vec![0u8; 128]).unwrap();
+        std::fs::write(&system, vec![0u8; 64]).unwrap();
+        let missing = directory.path().join("missing.wav");
+
+        let (files, bytes) = remove_audio_files(vec![
+            microphone.to_string_lossy().into_owned(),
+            system.to_string_lossy().into_owned(),
+            missing.to_string_lossy().into_owned(),
+        ])
+        .unwrap();
+
+        assert_eq!(files, 2);
+        assert_eq!(bytes, 192);
+        assert!(!microphone.exists());
+        assert!(!system.exists());
+    }
 }
