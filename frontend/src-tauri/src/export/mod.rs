@@ -159,16 +159,34 @@ fn html_escape(raw: &str) -> String {
         .replace('"', "&quot;")
 }
 
+fn is_remote_image_url(url: &str) -> bool {
+    let lowered = url.trim().to_ascii_lowercase();
+    lowered.starts_with("https://") || lowered.starts_with("http://") || lowered.starts_with("//")
+}
+
 fn render_html_document(product_name: &str, title: &str, markdown: &str) -> String {
-    use pulldown_cmark::{Event, Options, Parser};
+    use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
     let mut options = Options::empty();
     options.insert(Options::ENABLE_TABLES);
     options.insert(Options::ENABLE_STRIKETHROUGH);
-    let parser = Parser::new_ext(markdown_body(markdown), options).map(|event| match event {
-        Event::Html(raw) | Event::InlineHtml(raw) => Event::Text(raw),
-        other => other,
-    });
+    let mut skipping_remote_image = false;
+    let parser =
+        Parser::new_ext(markdown_body(markdown), options).filter_map(|event| match event {
+            Event::Start(Tag::Image { dest_url, .. }) if is_remote_image_url(&dest_url) => {
+                skipping_remote_image = true;
+                Some(Event::Text(
+                    format!("[external image omitted: {dest_url}]").into(),
+                ))
+            }
+            Event::End(TagEnd::Image) if skipping_remote_image => {
+                skipping_remote_image = false;
+                None
+            }
+            _ if skipping_remote_image => None,
+            Event::Html(raw) | Event::InlineHtml(raw) => Some(Event::Text(raw)),
+            other => Some(other),
+        });
     let mut body = String::new();
     pulldown_cmark::html::push_html(&mut body, parser);
     let escaped_title = html_escape(title.trim());
