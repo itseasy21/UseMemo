@@ -8,6 +8,8 @@ import { TopHeaderBar } from "@/components/shell/TopHeaderBar";
 import type { Meeting } from "@/lib/demo-data";
 import { useWorkspaceStore } from "@/stores/workspace";
 
+let hasInitiallyCollapsedMobilePanel = false;
+
 export function AppShell({
   children,
   meeting,
@@ -52,7 +54,10 @@ export function AppShell({
       }
     };
 
-    collapseForMobile();
+    if (!desktopQuery.matches && !hasInitiallyCollapsedMobilePanel) {
+      hasInitiallyCollapsedMobilePanel = true;
+      setRightPanelOpen(false);
+    }
     desktopQuery.addEventListener("change", collapseForMobile);
     return () => desktopQuery.removeEventListener("change", collapseForMobile);
   }, [setRightPanelOpen]);
