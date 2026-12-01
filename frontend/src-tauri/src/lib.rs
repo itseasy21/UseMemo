@@ -128,6 +128,7 @@ pub fn run() {
             commands::screenshots::analyze_screenshot_ocr,
             commands::synthesis::synthesize_meeting,
             commands::synthesis::list_synthesis,
+            commands::synthesis::list_action_queue,
             commands::synthesis::create_synthesis_item,
             commands::synthesis::update_synthesis_item,
             commands::synthesis::synthesis_context_preview,

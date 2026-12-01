@@ -2,6 +2,7 @@
 
 import { Mic, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
 
+import { FollowUpQueue } from "@/components/home/FollowUpQueue";
 import { LocalRecordings } from "@/components/home/LocalRecordings";
 import { AppShell } from "@/components/shell/AppShell";
 import { Button } from "@/components/ui/Button";
@@ -60,6 +61,10 @@ export function Dashboard() {
             </Button>
           </div>
         </header>
+
+        <div className="mt-6">
+          <FollowUpQueue />
+        </div>
 
         <div className="mt-7 flex items-end justify-between gap-4">
           <div>

@@ -593,6 +593,13 @@ pub async fn list_synthesis(
 }
 
 #[tauri::command]
+pub async fn list_action_queue(
+    state: State<'_, AppState>,
+) -> AppResult<Vec<crate::storage::ActionQueueItem>> {
+    state.db.list_action_queue(100).await
+}
+
+#[tauri::command]
 pub async fn create_synthesis_item(
     state: State<'_, AppState>,
     meeting_id: String,
