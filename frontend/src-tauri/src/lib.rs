@@ -136,6 +136,7 @@ pub fn run() {
             commands::synthesis::ask_assistant,
             commands::synthesis::export_meeting,
             commands::synthesis::export_all_meetings,
+            commands::synthesis::open_exports_folder,
             commands::search::search,
             commands::search::rebuild_search_index,
             commands::search::create_folder,

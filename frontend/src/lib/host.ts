@@ -694,6 +694,10 @@ export function askAssistant(
   });
 }
 
+export function openExportsFolder() {
+  return invokeHost<string>("open_exports_folder");
+}
+
 export function exportMeeting(meetingId: string, targetDir?: string) {
   return invokeHost<ExportOutcomeRecord>("export_meeting", {
     meetingId,

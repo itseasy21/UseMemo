@@ -208,8 +208,7 @@ export function RightAssistantPanel({
       setThinking(true);
 
       const meetingScoped = Boolean(
-        meeting &&
-          (options?.scopeOverride ? options.scopeOverride === "meeting" : scopeToMeeting),
+        meeting && (options?.scopeOverride ? options.scopeOverride === "meeting" : scopeToMeeting),
       );
       const targetMeetingId = meetingScoped && meeting && !meeting.isDemo ? meeting.id : null;
 

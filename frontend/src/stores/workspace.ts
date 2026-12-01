@@ -122,8 +122,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   },
   clearAiPromptRequest: () => set({ aiPromptRequest: null }),
   preserveAssistantNavigation: () => set({ preserveAssistantOnNextNavigation: true }),
-  clearAssistantNavigationPreservation: () =>
-    set({ preserveAssistantOnNextNavigation: false }),
+  clearAssistantNavigationPreservation: () => set({ preserveAssistantOnNextNavigation: false }),
   setTheme: (theme) => set({ theme }),
   toggleTheme: () => set((state) => ({ theme: state.theme === "dark" ? "light" : "dark" })),
   pushToast: (message, detail, tone = "default") => {

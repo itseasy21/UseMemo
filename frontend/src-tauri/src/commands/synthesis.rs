@@ -1206,6 +1206,32 @@ pub async fn export_all_meetings(
     Ok(outcome)
 }
 
+/// Open the local export vault in the platform file manager.
+#[tauri::command]
+pub async fn open_exports_folder(state: State<'_, AppState>) -> AppResult<String> {
+    let folder = state.paths.exports_dir.clone();
+    tokio::task::spawn_blocking(move || {
+        std::fs::create_dir_all(&folder)?;
+        #[cfg(target_os = "windows")]
+        let mut command = std::process::Command::new("explorer");
+        #[cfg(target_os = "macos")]
+        let mut command = std::process::Command::new("open");
+        #[cfg(all(target_os = "linux", not(target_os = "android")))]
+        let mut command = std::process::Command::new("xdg-open");
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        return Err(AppError::Invalid(
+            "opening the exports folder is not supported on this platform".into(),
+        ));
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        command.arg(&folder).spawn().map_err(|error| {
+            AppError::Invalid(format!("could not open exports folder: {error}"))
+        })?;
+        Ok(folder.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|error| AppError::Invalid(format!("open exports task failed: {error}")))?
+}
+
 #[tauri::command]
 pub async fn export_meeting(
     state: State<'_, AppState>,
