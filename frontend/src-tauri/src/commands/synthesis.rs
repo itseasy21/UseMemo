@@ -9,7 +9,7 @@ use tauri::{AppHandle, State};
 
 use crate::brand::Brand;
 use crate::error::{AppError, AppResult};
-use crate::events::{self, SynthesisProgressPayload};
+use crate::events::{self, AssistantTokenPayload, SynthesisProgressPayload};
 use crate::model_registry::installed_slm_artifact;
 use crate::state::AppState;
 use crate::storage::{
@@ -638,10 +638,12 @@ pub async fn synthesis_context_preview(
 
 #[tauri::command]
 pub async fn ask_assistant(
+    app: AppHandle,
     state: State<'_, AppState>,
     question: String,
     meeting_id: Option<String>,
     history: Option<Vec<AssistantChatTurn>>,
+    stream_id: Option<String>,
 ) -> AppResult<AssistantResponse> {
     let trimmed_q = question.trim();
     if trimmed_q.is_empty() {
@@ -803,7 +805,22 @@ pub async fn ask_assistant(
                 max_output_tokens: 768,
                 grammar: None,
             };
-            if let Ok(raw_reply) = engine.generate(req).await {
+            let token_stream_id = stream_id.clone();
+            if let Ok(raw_reply) = engine
+                .generate_streaming(req, &|delta| {
+                    if let Some(stream_id) = token_stream_id.as_deref() {
+                        let _ = events::emit(
+                            &app,
+                            events::ASSISTANT_TOKEN,
+                            AssistantTokenPayload {
+                                stream_id: stream_id.to_string(),
+                                delta: delta.to_string(),
+                            },
+                        );
+                    }
+                })
+                .await
+            {
                 let cleaned = raw_reply
                     .trim()
                     .trim_start_matches("Assistant:")

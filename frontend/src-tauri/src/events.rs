@@ -17,6 +17,7 @@ pub const ASR_PROGRESS: &str = "asr:progress";
 pub const SCREENSHOT_CAPTURED: &str = "screenshot:captured";
 pub const SYNTHESIS_PROGRESS: &str = "synthesis:progress";
 pub const MODELS_DOWNLOAD_PROGRESS: &str = "models:download-progress";
+pub const ASSISTANT_TOKEN: &str = "assistant:token";
 pub const MEETING_CHANGED: &str = "meeting:changed";
 pub const RECORDING_STOPPED: &str = "recording:stopped";
 
@@ -27,6 +28,7 @@ pub const ALL: &[&str] = &[
     SCREENSHOT_CAPTURED,
     SYNTHESIS_PROGRESS,
     MODELS_DOWNLOAD_PROGRESS,
+    ASSISTANT_TOKEN,
     MEETING_CHANGED,
     RECORDING_STOPPED,
 ];
@@ -84,6 +86,13 @@ pub struct SynthesisProgressPayload {
     pub stage: String,
     pub percent: f32,
     pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssistantTokenPayload {
+    pub stream_id: String,
+    pub delta: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -179,6 +188,7 @@ mod tests {
         assert_eq!(SCREENSHOT_CAPTURED, "screenshot:captured");
         assert_eq!(SYNTHESIS_PROGRESS, "synthesis:progress");
         assert_eq!(MODELS_DOWNLOAD_PROGRESS, "models:download-progress");
+        assert_eq!(ASSISTANT_TOKEN, "assistant:token");
         assert_eq!(MEETING_CHANGED, "meeting:changed");
         assert_eq!(RECORDING_STOPPED, "recording:stopped");
         let unique: std::collections::BTreeSet<&str> = ALL.iter().copied().collect();

@@ -192,6 +192,11 @@ export type CallDetectionStatusRecord = {
   lastError: string | null;
 };
 
+export type AssistantTokenPayload = {
+  streamId: string;
+  delta: string;
+};
+
 export type HostEventMap = {
   "audio:levels": AudioLevelsPayload;
   "asr:segment-delta": AsrSegmentDeltaPayload;
@@ -199,6 +204,7 @@ export type HostEventMap = {
   "screenshot:captured": ScreenshotCapturedPayload;
   "synthesis:progress": SynthesisProgressPayload;
   "models:download-progress": ModelDownloadProgressPayload;
+  "assistant:token": AssistantTokenPayload;
   "meeting:changed": MeetingChangedPayload;
   "recording:stopped": RecordingStoppedPayload;
   "tray:action": TrayActionPayload;
@@ -217,6 +223,7 @@ export const HOST_EVENTS = {
   screenshotCaptured: "screenshot:captured",
   synthesisProgress: "synthesis:progress",
   modelDownloadProgress: "models:download-progress",
+  assistantToken: "assistant:token",
   meetingChanged: "meeting:changed",
   recordingStopped: "recording:stopped",
   trayAction: "tray:action",
