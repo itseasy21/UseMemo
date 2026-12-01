@@ -105,12 +105,14 @@
     "linux": {
       "deb": {
         "depends": [
-          "libvulkan1"
+          "libvulkan1",
+          "xdg-utils"
         ]
       },
       "rpm": {
         "depends": [
-          "vulkan-loader"
+          "vulkan-loader",
+          "xdg-utils"
         ]
       },
       "appimage": {

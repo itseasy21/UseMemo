@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Download, Loader2, Mic, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
+import { Download, FolderOpen, Loader2, Mic, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
 
 import { FollowUpQueue } from "@/components/home/FollowUpQueue";
 import { LocalRecordings } from "@/components/home/LocalRecordings";
 import { AppShell } from "@/components/shell/AppShell";
 import { Button } from "@/components/ui/Button";
-import { exportAllMeetings } from "@/lib/host";
+import { exportAllMeetings, openExportsFolder } from "@/lib/host";
+import { isMobileHostPlatform } from "@/lib/platform";
 import { formatHostError, isTauri } from "@/lib/tauri";
 import { useWorkspaceStore } from "@/stores/workspace";
 
@@ -15,6 +16,14 @@ export function Dashboard() {
   const openOnboarding = useWorkspaceStore((state) => state.openOnboarding);
   const pushToast = useWorkspaceStore((state) => state.pushToast);
   const [exportingAll, setExportingAll] = useState(false);
+
+  const handleOpenExports = async () => {
+    try {
+      await openExportsFolder();
+    } catch (error) {
+      pushToast("Could not open exports", formatHostError(error), "danger");
+    }
+  };
 
   const handleExportAll = async () => {
     if (exportingAll) return;
@@ -106,6 +115,16 @@ export function Dashboard() {
             >
               Export all
             </Button>
+            {isTauri() && !isMobileHostPlatform() && (
+              <Button
+                variant="secondary"
+                size="sm"
+                leading={<FolderOpen className="size-3.5" />}
+                onClick={() => void handleOpenExports()}
+              >
+                Exports
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="sm"
