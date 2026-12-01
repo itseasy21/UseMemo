@@ -36,6 +36,11 @@ export function isApplePlatform(): boolean {
   return os === "macos" || os === "ios";
 }
 
+export function isMobileHostPlatform(): boolean {
+  const os = detectHostOs();
+  return isTauri() && (os === "android" || os === "ios");
+}
+
 export function modKeyPrefix(): string {
   return isApplePlatform() ? "⌘" : "Ctrl+";
 }

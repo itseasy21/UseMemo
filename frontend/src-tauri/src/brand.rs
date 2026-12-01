@@ -230,38 +230,37 @@ const OVERRIDABLE_KEYS: &[&str] = &[
 ];
 
 fn managed_override_candidates(manifest: &BrandManifest) -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
     #[cfg(target_os = "macos")]
     {
-        candidates.push(
+        vec![
             PathBuf::from("/Library/Managed Preferences")
                 .join(format!("{}.json", manifest.bundle_identifier)),
-        );
-        candidates.push(
             PathBuf::from("/Library/Application Support")
                 .join(&manifest.storage_dir_name)
                 .join("brand.override.json"),
-        );
+        ]
     }
     #[cfg(target_os = "windows")]
     {
-        if let Some(prog_data) = std::env::var_os("ProgramData") {
-            candidates.push(
-                PathBuf::from(prog_data)
+        std::env::var_os("ProgramData")
+            .map(|prog_data| {
+                vec![PathBuf::from(prog_data)
                     .join(&manifest.storage_dir_name)
-                    .join("brand.override.json"),
-            );
-        }
+                    .join("brand.override.json")]
+            })
+            .unwrap_or_default()
     }
     #[cfg(target_os = "linux")]
     {
-        candidates.push(
-            PathBuf::from("/etc")
-                .join(&manifest.storage_dir_name)
-                .join("brand.override.json"),
-        );
+        vec![PathBuf::from("/etc")
+            .join(&manifest.storage_dir_name)
+            .join("brand.override.json")]
     }
-    candidates
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        let _ = manifest;
+        Vec::new()
+    }
 }
 
 impl Brand {

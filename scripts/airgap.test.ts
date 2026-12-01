@@ -75,6 +75,8 @@ const ALLOWED_URL_HOSTS = new Set([
   // The standard XML DTD identifier in the generated macOS Info.plist. It is a
   // parser declaration, not a runtime request.
   "www.apple.com",
+  // Build-time Maven Central mirror used only while assembling Android packages.
+  "maven-central.storage-download.googleapis.com",
 ]);
 
 function collectFiles(target: string): string[] {

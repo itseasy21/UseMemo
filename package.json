@@ -25,7 +25,9 @@
     "test:frontend": "pnpm --filter @use-memo/frontend test",
     "test": "pnpm brand:test && pnpm package:test && pnpm website:test && pnpm airgap:test && pnpm test:frontend && pnpm test:rust",
     "format:check": "cargo fmt --all -- --check && pnpm --filter @use-memo/frontend format:check",
-    "website:test": "node --import tsx --test scripts/website.test.ts"
+    "website:test": "node --import tsx --test scripts/website.test.ts",
+    "android:check": "scripts/check-android.sh",
+    "android:apk": "scripts/build-android-debug.sh"
   },
   "devDependencies": {
     "sharp": "^0.34.3",

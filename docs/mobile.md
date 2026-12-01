@@ -13,11 +13,14 @@ separates what is implemented from what has actually been compiled and run.
   on the Android manifest, and the full desktop gate. The Android arm64 debug APK was also
   compiled and run on an API 36 emulator: the native microphone prompt, transient-exclusive
   audio focus, capture start, WAV/SQLite finalization, and focus release all completed.
+- **Verified here:** `cargo check -p use-memo --target aarch64-linux-android` and
+  `scripts/build-android-debug.sh` with the default ASR feature enabled. transcribe.cpp now
+  cross-compiles and links into the arm64 Android debug APK, so the old `whisper-rs-sys`
+  host-BLAS blocker no longer applies.
 - **Not verified here:** iOS native compilation/runtime, a physical Android device, audible
   microphone input (the emulator input was near-silence), Bluetooth/interruption/background
-  recording, and ASR in the Android test APK. The test APK was built with
-  `--no-default-features` through a local wrapper to avoid a `whisper-rs-sys` host-BLAS
-  cross-compile failure; it intentionally has no speech engine.
+  recording, and on-device LLM summaries/chat in Android or iOS builds. Mobile synthesis
+  still needs a native provider architecture; the desktop worker-process design is not portable.
 
 ## Recording flow
 
@@ -82,9 +85,19 @@ Prerequisites: JDK 17, Android SDK platform/build-tools, an NDK (r29 or newer is
 and the Rust Android targets. Set `JAVA_HOME`, `ANDROID_HOME`, and `NDK_HOME`.
 
 ```bash
-pnpm --filter @use-memo/frontend tauri android init
-pnpm --filter @use-memo/frontend tauri android build --debug
+pnpm android:check
+pnpm android:apk
 ```
+
+The scripts select the newest installed NDK, install the Rust target when needed, export the
+matching Android clang/linker, and pass the correct `ANDROID_ABI` plus CMake toolchain to
+transcribe.cpp. Android has pthread support inside libc rather than a separate `libpthread.so`,
+so the environment script also supplies a small linker-script shim for transcribe.cpp's generic
+Unix link manifest. The APK script patches Tauri's generated Gradle files to prefer the
+Google-hosted Maven Central mirror because the plugin portal redirect can rate limit fresh CI and
+development machines. The scripts default to `aarch64-linux-android`; pass
+`armv7-linux-androideabi` or `x86_64-linux-android` for another ABI. For manual control, source
+`scripts/android-env.sh <rust-target>` before invoking Tauri.
 
 `tauri android init` installs the Rust targets unless `--skip-targets-install` is passed.
 Install to a device or emulator with:
@@ -100,11 +113,11 @@ pnpm --filter @use-memo/frontend tauri android build --debug --apk --target aarc
 adb install -r frontend/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
 ```
 
-The arm64 APK was built with NDK 29.0.14206865 and SDK platform 36. The test APK was built
-with `--no-default-features` through a local Cargo wrapper because `whisper-rs-sys` selected
-a host BLAS library during cross-compilation; it therefore has no ASR. Those build hacks
-were local to the verification host and are not committed. A production Android ASR build
-still needs that dependency fixed and a checked-in build recipe.
+The earlier emulator APK was built with NDK 29.0.14206865 and SDK platform 36, but without
+ASR because `whisper-rs-sys` selected a host BLAS library during cross-compilation. The ASR
+runtime has since moved to transcribe.cpp. With the checked-in scripts, the default arm64
+Android cargo check and debug APK build now compile and link transcribe.cpp successfully; no
+local Cargo wrapper or feature override is needed.
 
 ### iOS
 
@@ -154,7 +167,10 @@ plumbing, not audible capture quality. The WAV header was valid (RIFF/WAVE, PCM,
   up with a usable iPhoneOS SDK and signing team.
 - **Android:** a physical device with audible microphone input is still required; the
   emulator run was near-silent. Bluetooth routing, interruptions, and background recording
-  are also unverified. The test APK has no ASR; see the build note above.
+  are also unverified. End-to-end ASR inside the APK still needs a device or emulator run.
+- **Mobile AI:** Android and iOS do not yet have a portable summary/chat runtime. System
+  model providers and mobile-safe third-party model packaging remain the next implementation
+  milestone.
 - **Runtime behavior:** audio-session interruption/resumption, Bluetooth routing, and
   background recording still need a device acceptance pass.
 
