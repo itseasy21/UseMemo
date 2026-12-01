@@ -327,11 +327,13 @@ pub fn set_acceleration_mode(models_dir: &Path, mode: &str) -> Result<String, St
 }
 
 fn requested_backend(hardware: &HardwareProfile, mode: &str) -> &'static str {
+    if mode == "cpu" {
+        return "cpu";
+    }
     if hardware.metal {
         return "gpu";
     }
     match mode {
-        "cpu" => "cpu",
         "gpu" => "gpu",
         _ if hardware.vulkan && hardware.gpu_backend == "vulkan" => "gpu",
         _ => "cpu",
