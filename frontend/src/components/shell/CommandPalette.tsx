@@ -16,6 +16,7 @@ import {
   Presentation,
   Search,
   ShieldCheck,
+  Sparkles,
   StickyNote,
   SunMoon,
   X,
@@ -195,6 +196,7 @@ export function CommandPalette() {
   const openNewRecording = useWorkspaceStore((state) => state.openNewRecording);
   const pushToast = useWorkspaceStore((state) => state.pushToast);
   const toggleTheme = useWorkspaceStore((state) => state.toggleTheme);
+  const triggerAiPrompt = useWorkspaceStore((state) => state.triggerAiPrompt);
   const theme = useWorkspaceStore((state) => state.theme);
 
   const [native, setNative] = useState(false);
@@ -415,6 +417,23 @@ export function CommandPalette() {
       })
       .map((command) => ({ ...command, query, category: undefined }));
 
+    const trimmedQuery = query.trim();
+    const askAssistantItems: PaletteItem[] = trimmedQuery
+      ? [
+          {
+            id: "ask-assistant",
+            label: `Ask assistant: ${trimmedQuery}`,
+            subtitle: "Answer locally from transcripts, notes, slides, and prior chat context",
+            icon: Sparkles,
+            query,
+            onSelect: () => {
+              closePalette();
+              triggerAiPrompt(trimmedQuery);
+            },
+          },
+        ]
+      : [];
+
     if (native) {
       if (!query.trim()) {
         const recents: PaletteItem[] = recentMeetings.map((m) => ({
@@ -446,6 +465,7 @@ export function CommandPalette() {
       return [
         { id: "commands", label: "Commands", items: matchedCommands },
         { id: "vault-hits", label: "SQLite FTS5 Matches", items: ftsItems },
+        { id: "assistant", label: "Assistant", items: askAssistantItems },
       ].filter((section) => section.items.length > 0);
     }
 
@@ -475,6 +495,7 @@ export function CommandPalette() {
           items: grouped.get(category) ?? [],
         }))
         .filter((section) => section.items.length > 0),
+      { id: "assistant", label: "Assistant", items: askAssistantItems },
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commands, hostHits, native, query, recentMeetings]);
@@ -561,7 +582,7 @@ export function CommandPalette() {
             ref={inputRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search memos, notes, transcripts, slides, or type a command…"
+            placeholder="Search or ask across meetings, notes, transcripts, and slides…"
             aria-label="Search the local vault"
             role="combobox"
             aria-expanded="true"
