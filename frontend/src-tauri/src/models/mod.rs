@@ -196,6 +196,7 @@ impl ModelDownloader {
     {
         let part = partial_path(destination);
         let mut existing = fs::metadata(&part).map(|meta| meta.len()).unwrap_or(0);
+        let mut restart_reclaimable = 0;
         if existing > file.size_bytes {
             fs::remove_file(&part)?;
             existing = 0;
@@ -215,6 +216,7 @@ impl ModelDownloader {
                     "model download failed with HTTP {status}"
                 )));
             }
+            restart_reclaimable = existing;
             existing = 0;
         }
         if let Some(content_length) = response.content_length() {
@@ -228,7 +230,12 @@ impl ModelDownloader {
         }
 
         if let Some(parent) = destination.parent() {
-            ensure_download_space(parent, file.size_bytes.saturating_sub(existing), filename)?;
+            ensure_download_space(
+                parent,
+                file.size_bytes.saturating_sub(existing),
+                filename,
+                restart_reclaimable,
+            )?;
         }
 
         let mut output = if resumed {
@@ -350,9 +357,14 @@ impl ModelDownloader {
     }
 }
 
-fn ensure_download_space(directory: &Path, download_bytes: u64, filename: &str) -> AppResult<()> {
+fn ensure_download_space(
+    directory: &Path,
+    download_bytes: u64,
+    filename: &str,
+    reclaimable_bytes: u64,
+) -> AppResult<()> {
     let required = download_bytes.saturating_add(DOWNLOAD_HEADROOM_BYTES);
-    let available = fs2::available_space(directory)?;
+    let available = fs2::available_space(directory)?.saturating_add(reclaimable_bytes);
     if available < required {
         return Err(AppError::Download(format!(
             "not enough free disk space for {filename}: need {} ({} download plus {} safety margin), but only {} is available",
@@ -594,7 +606,7 @@ mod tests {
     #[test]
     fn disk_space_preflight_rejects_impossible_downloads() {
         let dir = tempfile::tempdir().unwrap();
-        let error = ensure_download_space(dir.path(), u64::MAX / 2, "weights.bin").unwrap_err();
+        let error = ensure_download_space(dir.path(), u64::MAX / 2, "weights.bin", 0).unwrap_err();
         assert!(error.to_string().contains("not enough free disk space"));
     }
 
