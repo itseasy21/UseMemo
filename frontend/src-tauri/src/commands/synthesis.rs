@@ -233,7 +233,6 @@ fn context_for_question(
 /// the local SLM returns zero grounded claims (e.g. short casual takes) or is
 /// not yet installed.
 fn build_extractive_fallback(
-    brand: &Brand,
     notes: &[NoteBlock],
     transcript: &[TranscriptSegment],
     screenshots: &[Screenshot],
@@ -354,7 +353,7 @@ async fn build_llm_assisted_fallback(
     transcript: &[TranscriptSegment],
     screenshots: &[Screenshot],
 ) -> VerifiedSynthesis {
-    let mut base = build_extractive_fallback(brand, notes, transcript, screenshots);
+    let mut base = build_extractive_fallback(notes, transcript, screenshots);
     if engine.engine_id() == "unavailable" || transcript.is_empty() {
         return base;
     }
