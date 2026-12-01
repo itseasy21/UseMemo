@@ -1131,6 +1131,7 @@ pub async fn export_all_meetings(
                 synthesis: &synthesis,
                 vault_root: &root,
                 exported_at_ms,
+                include_audio: false,
             })
         })
         .await;
@@ -1222,6 +1223,7 @@ pub async fn export_meeting(
             synthesis: &synthesis,
             vault_root: &vault_root,
             exported_at_ms,
+            include_audio: true,
         })
     })
     .await

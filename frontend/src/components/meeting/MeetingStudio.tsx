@@ -1008,7 +1008,7 @@ export function MeetingStudio({
                         {savingBundle ? "Saving bundle…" : "Save vault bundle"}
                       </Button>
                       <p className="mt-1.5 px-1 text-[11px] leading-4 text-text-muted">
-                        Markdown and HTML with notes, transcript, slides, and OCR.
+                        Markdown and HTML with notes, transcript, slides, OCR, and available audio.
                       </p>
                     </div>
                   </div>

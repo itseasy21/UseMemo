@@ -144,6 +144,7 @@ fn synthetic_35_second_session_exports_four_relative_webp_screenshots() {
         synthesis: &synthesis,
         vault_root: &vault,
         exported_at_ms: 1_763_097_636_000,
+        include_audio: false,
     })
     .unwrap();
 
