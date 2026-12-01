@@ -45,16 +45,16 @@ export function AppShell({
   }, [closeMobileNav]);
 
   useEffect(() => {
-    const mobileQuery = window.matchMedia("(max-width: 767px)");
+    const desktopQuery = window.matchMedia("(min-width: 768px)");
     const collapseForMobile = () => {
-      if (mobileQuery.matches) {
+      if (!desktopQuery.matches) {
         setRightPanelOpen(false);
       }
     };
 
     collapseForMobile();
-    mobileQuery.addEventListener("change", collapseForMobile);
-    return () => mobileQuery.removeEventListener("change", collapseForMobile);
+    desktopQuery.addEventListener("change", collapseForMobile);
+    return () => desktopQuery.removeEventListener("change", collapseForMobile);
   }, [setRightPanelOpen]);
 
   useEffect(() => {

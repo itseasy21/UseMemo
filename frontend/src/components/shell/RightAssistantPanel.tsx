@@ -146,12 +146,12 @@ export function RightAssistantPanel({
   }, [turns, thinking]);
 
   useEffect(() => {
-    const mobileQuery = window.matchMedia("(max-width: 767px)");
-    const updateMobileSheet = () => setMobileSheet(mobileQuery.matches);
+    const desktopQuery = window.matchMedia("(min-width: 768px)");
+    const updateMobileSheet = () => setMobileSheet(!desktopQuery.matches);
 
     updateMobileSheet();
-    mobileQuery.addEventListener("change", updateMobileSheet);
-    return () => mobileQuery.removeEventListener("change", updateMobileSheet);
+    desktopQuery.addEventListener("change", updateMobileSheet);
+    return () => desktopQuery.removeEventListener("change", updateMobileSheet);
   }, []);
 
   useEffect(() => {
