@@ -21,6 +21,7 @@ type WorkspaceState = {
   mobileNavOpen: boolean;
   paletteOpen: boolean;
   newRecordingOpen: boolean;
+  onboardingOpen: boolean;
   activeFolderFilter: string;
   rightPanelOpen: boolean;
   homeRightTab: HomeRightTab;
@@ -41,6 +42,8 @@ type WorkspaceState = {
   togglePalette: () => void;
   openNewRecording: () => void;
   closeNewRecording: () => void;
+  openOnboarding: () => void;
+  closeOnboarding: () => void;
   setActiveFolderFilter: (folderId: string) => void;
   setRightPanelOpen: (open: boolean) => void;
   toggleRightPanel: () => void;
@@ -66,6 +69,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   mobileNavOpen: false,
   paletteOpen: false,
   newRecordingOpen: false,
+  onboardingOpen: false,
   activeFolderFilter: "all",
   rightPanelOpen: true,
   homeRightTab: "chat",
@@ -86,6 +90,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen })),
   openNewRecording: () => set({ newRecordingOpen: true, paletteOpen: false, mobileNavOpen: false }),
   closeNewRecording: () => set({ newRecordingOpen: false }),
+  openOnboarding: () => set({ onboardingOpen: true, paletteOpen: false, mobileNavOpen: false }),
+  closeOnboarding: () => set({ onboardingOpen: false }),
   setActiveFolderFilter: (activeFolderFilter) => set({ activeFolderFilter }),
   setRightPanelOpen: (rightPanelOpen) => set({ rightPanelOpen }),
   toggleRightPanel: () => set((state) => ({ rightPanelOpen: !state.rightPanelOpen })),
