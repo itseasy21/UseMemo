@@ -90,6 +90,8 @@ export TRANSCRIBE_CMAKE_ARGS="-DANDROID_ABI=$memo_android_abi -DANDROID_PLATFORM
 # transcribe.cpp 0.5.2 emits -lpthread for every Unix target. Android's pthread
 # implementation is part of libc and the NDK does not ship a separate
 # libpthread.so, so give the linker a tiny script that resolves pthread to libc.
+# The Android Rust link line also uses libc++_static without libc++abi, which
+# leaves C++ exception typeinfo undefined at runtime; add the ABI archive explicitly.
 memo_link_shim_dir="${TMPDIR:-/tmp}/usememo-android-link-shims/$memo_android_target"
 mkdir -p "$memo_link_shim_dir"
 case "$memo_android_abi" in
@@ -98,6 +100,6 @@ case "$memo_android_abi" in
   x86_64) memo_link_format=elf64-x86-64 ;;
 esac
 printf 'OUTPUT_FORMAT(%s)\nGROUP ( libc.so )\n' "$memo_link_format" >"$memo_link_shim_dir/libpthread.so"
-export RUSTFLAGS="-L native=$memo_link_shim_dir${RUSTFLAGS:+ $RUSTFLAGS}"
+export RUSTFLAGS="-L native=$memo_link_shim_dir -Clink-arg=-lc++abi${RUSTFLAGS:+ $RUSTFLAGS}"
 
 unset memo_android_target memo_android_api memo_android_abi memo_android_clang memo_env_suffix memo_ndk_host_bin memo_latest_ndk memo_link_shim_dir memo_link_format candidate
