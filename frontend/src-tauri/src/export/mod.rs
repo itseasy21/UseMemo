@@ -41,6 +41,8 @@ pub struct ExportOutcome {
     pub folder: String,
     pub markdown_path: String,
     pub markdown_bytes: usize,
+    pub html_path: String,
+    pub html_bytes: usize,
     pub copied_images: usize,
     pub missing_images: Vec<String>,
 }
@@ -95,10 +97,20 @@ pub fn export_meeting(input: ExportMeeting<'_>) -> AppResult<ExportOutcome> {
     let markdown_path = folder.join("index.md");
     write_atomic(&markdown_path, markdown.as_bytes())?;
 
+    let html = render_html_document(
+        &input.brand.manifest().product_name,
+        &meeting.title,
+        &markdown,
+    );
+    let html_path = folder.join("index.html");
+    write_atomic(&html_path, html.as_bytes())?;
+
     Ok(ExportOutcome {
         folder: folder.to_string_lossy().into_owned(),
         markdown_path: markdown_path.to_string_lossy().into_owned(),
         markdown_bytes: markdown.len(),
+        html_path: html_path.to_string_lossy().into_owned(),
+        html_bytes: html.len(),
         copied_images: copied,
         missing_images: missing,
     })
@@ -121,6 +133,75 @@ pub fn meeting_folder(vault_root: &Path, meeting: &Meeting) -> PathBuf {
     vault_root
         .join("meetings")
         .join(format!("{date}-{slug}-{id_suffix}"))
+}
+
+fn markdown_body(markdown: &str) -> &str {
+    if !markdown.starts_with(
+        "---
+",
+    ) {
+        return markdown;
+    }
+    markdown[4..]
+        .find(
+            "
+---
+",
+        )
+        .map(|end| markdown[4 + end + 5..].trim_start())
+        .unwrap_or(markdown)
+}
+
+fn html_escape(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn render_html_document(product_name: &str, title: &str, markdown: &str) -> String {
+    use pulldown_cmark::{Event, Options, Parser};
+
+    let mut options = Options::empty();
+    options.insert(Options::ENABLE_TABLES);
+    options.insert(Options::ENABLE_STRIKETHROUGH);
+    let parser = Parser::new_ext(markdown_body(markdown), options).map(|event| match event {
+        Event::Html(raw) | Event::InlineHtml(raw) => Event::Text(raw),
+        other => other,
+    });
+    let mut body = String::new();
+    pulldown_cmark::html::push_html(&mut body, parser);
+    let escaped_title = html_escape(title.trim());
+    let escaped_product = html_escape(product_name);
+    format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{escaped_title} · {escaped_product}</title>
+<style>
+:root {{ color-scheme: light dark; }}
+body {{ margin: 0 auto; max-width: 860px; padding: 48px 24px; font-family: Inter, ui-sans-serif, system-ui, sans-serif; line-height: 1.65; background: light-dark(#f8fafc, #0b1020); color: light-dark(#172033, #e5edf8); }}
+main {{ border: 1px solid light-dark(#dbe3ef, #26334d); border-radius: 24px; padding: 40px; background: light-dark(white, #111a2e); }}
+h1 {{ margin-top: 0; line-height: 1.15; letter-spacing: -0.03em; }}
+h2 {{ margin-top: 2rem; border-top: 1px solid light-dark(#e3e9f2, #26334d); padding-top: 1.5rem; }}
+table {{ width: 100%; border-collapse: collapse; font-size: 0.94rem; }}
+th, td {{ border: 1px solid light-dark(#dbe3ef, #26334d); padding: 8px 10px; text-align: left; vertical-align: top; }}
+img {{ display: block; max-width: 100%; height: auto; border-radius: 12px; border: 1px solid light-dark(#dbe3ef, #26334d); }}
+code {{ font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.92em; }}
+footer {{ margin-top: 40px; color: light-dark(#64748b, #94a3b8); font-size: 0.86rem; }}
+</style>
+</head>
+<body>
+<main>
+{body}
+<footer>Exported locally by {escaped_product}. No network services are used by this document.</footer>
+</main>
+</body>
+</html>
+"#
+    )
 }
 
 fn render_markdown(input: &ExportMeeting<'_>, images: &[PreparedImage]) -> String {
@@ -636,6 +717,14 @@ mod tests {
         assert!(markdown.contains("**[00:00-00:08] Alice**"));
         assert!(markdown.contains("## Screenshots"));
         assert_eq!(markdown.matches("](shots/").count(), 4);
+        assert_eq!(
+            Path::new(&outcome.html_path),
+            Path::new(&outcome.folder).join("index.html")
+        );
+        let html = fs::read_to_string(&outcome.html_path).unwrap();
+        assert!(html.contains("<table>"));
+        assert!(html.contains("<img src=\"shots/"));
+        assert!(html.contains("Exported locally by"));
         assert!(!markdown.contains(&format!(
             "{} {}",
             brand.manifest().company_name,
@@ -716,6 +805,18 @@ mod tests {
                 "/vault/meetings/2025-11-14-design-review-q4-0190f3a1aaaabbbbccccddddeeeeffff"
             )
         );
+    }
+
+    #[test]
+    fn html_export_escapes_embedded_markup() {
+        let html = render_html_document(
+            "UseMemo",
+            "Unsafe <title>",
+            "---\ntitle: test\n---\n\n# Hello\n\n<script>alert(1)</script>\n",
+        );
+        assert!(html.contains("Unsafe &lt;title&gt;"));
+        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(!html.contains("<script>alert(1)</script>"));
     }
 
     #[test]
