@@ -50,3 +50,6 @@ upstream/
 # Local session scratch files & assets
 brag-output/
 session-*.md
+
+# Generated during GitHub Pages deployment
+website/release.json

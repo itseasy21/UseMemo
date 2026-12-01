@@ -1,0 +1,1220 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UseMemo — Private AI meeting notes</title>
+    <meta
+      name="description"
+      content="UseMemo records meetings, transcribes both sides locally, and turns conversations into searchable notes, summaries, follow-ups, and answers without cloud AI."
+    />
+    <meta property="og:title" content="UseMemo — Private AI meeting notes" />
+    <meta
+      property="og:description"
+      content="Local-first meeting recording, transcription, summaries, and transcript-grounded AI for macOS, Windows, and Linux."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="assets/studio-dark.webp" />
+    <meta name="theme-color" content="#071018" />
+    <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #05090f;
+        --bg-soft: #0a121b;
+        --panel: rgb(12 22 31 / 0.78);
+        --panel-strong: rgb(16 28 39 / 0.92);
+        --line: rgb(157 183 205 / 0.15);
+        --line-strong: rgb(91 224 218 / 0.34);
+        --text: #edf5f8;
+        --muted: #93a7b5;
+        --faint: #667c8d;
+        --cyan: #48ead8;
+        --blue: #43cdea;
+        --violet: #9478ff;
+        --danger: #ff7468;
+        --radius-lg: 30px;
+        --radius-md: 20px;
+        --shadow: 0 30px 100px rgb(0 0 0 / 0.42);
+        font-family:
+          Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        min-width: 320px;
+        background:
+          radial-gradient(62% 42% at 8% -8%, rgb(72 234 216 / 0.18), transparent 68%),
+          radial-gradient(56% 42% at 96% 2%, rgb(148 120 255 / 0.16), transparent 70%),
+          radial-gradient(44% 36% at 64% 82%, rgb(67 205 234 / 0.09), transparent 72%),
+          var(--bg);
+        color: var(--text);
+      }
+
+      body::before {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        content: "";
+        background-image:
+          linear-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px),
+          linear-gradient(90deg, rgb(255 255 255 / 0.018) 1px, transparent 1px);
+        background-size: 72px 72px;
+        mask-image: radial-gradient(60% 45% at 50% 0%, black, transparent 78%);
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      img {
+        display: block;
+        max-width: 100%;
+      }
+
+      code {
+        padding: 0.1em 0.34em;
+        border: 1px solid var(--line);
+        border-radius: 0.4em;
+        background: rgb(255 255 255 / 0.05);
+        color: #c9fff8;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.88em;
+      }
+
+      .container {
+        width: min(1180px, calc(100% - 40px));
+        margin-inline: auto;
+      }
+
+      .nav {
+        position: sticky;
+        top: 14px;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        width: min(1180px, calc(100% - 32px));
+        margin: 14px auto 0;
+        padding: 10px;
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        background: rgb(7 14 21 / 0.72);
+        box-shadow: 0 18px 50px rgb(0 0 0 / 0.22);
+        backdrop-filter: blur(22px);
+      }
+
+      .brand,
+      .nav-links,
+      .nav-actions {
+        display: flex;
+        align-items: center;
+      }
+
+      .brand {
+        gap: 10px;
+        padding-left: 4px;
+        font-weight: 760;
+        letter-spacing: -0.035em;
+      }
+
+      .brand img {
+        width: 34px;
+        height: 34px;
+      }
+
+      .nav-links {
+        gap: 6px;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 620;
+      }
+
+      .nav-links a {
+        padding: 9px 12px;
+        border-radius: 999px;
+        transition: 160ms ease;
+      }
+
+      .nav-links a:hover {
+        background: rgb(255 255 255 / 0.055);
+        color: var(--text);
+      }
+
+      .nav-actions {
+        gap: 8px;
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        min-height: 42px;
+        padding: 0 18px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        color: var(--text);
+        font-size: 14px;
+        font-weight: 730;
+        letter-spacing: -0.01em;
+        transition:
+          transform 160ms ease,
+          border-color 160ms ease,
+          background 160ms ease,
+          box-shadow 160ms ease;
+      }
+
+      .button:hover {
+        transform: translateY(-1px);
+        border-color: rgb(72 234 216 / 0.42);
+        background: rgb(255 255 255 / 0.05);
+      }
+
+      .button.primary {
+        border: 0;
+        background: linear-gradient(135deg, var(--cyan), var(--violet));
+        color: white;
+        box-shadow:
+          0 14px 36px rgb(67 205 234 / 0.22),
+          inset 0 1px 0 rgb(255 255 255 / 0.32);
+      }
+
+      .button.primary:hover {
+        box-shadow:
+          0 18px 48px rgb(148 120 255 / 0.28),
+          inset 0 1px 0 rgb(255 255 255 / 0.32);
+      }
+
+      .button.small {
+        min-height: 36px;
+        padding: 0 14px;
+        font-size: 13px;
+      }
+
+      .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 0.92fr) minmax(480px, 1.08fr);
+        gap: 42px;
+        align-items: center;
+        padding: 82px 0 64px;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 18px;
+        padding: 8px 12px;
+        border: 1px solid rgb(72 234 216 / 0.24);
+        border-radius: 999px;
+        background: rgb(72 234 216 / 0.07);
+        color: #9ef7ec;
+        font-size: 12px;
+        font-weight: 760;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .eyebrow::before {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: var(--cyan);
+        box-shadow: 0 0 18px var(--cyan);
+        content: "";
+      }
+
+      h1,
+      h2,
+      h3,
+      p {
+        margin-top: 0;
+      }
+
+      h1 {
+        max-width: 730px;
+        margin-bottom: 22px;
+        font-size: clamp(48px, 7vw, 86px);
+        line-height: 0.92;
+        letter-spacing: -0.078em;
+      }
+
+      .gradient-text {
+        background: linear-gradient(135deg, var(--cyan), var(--blue) 42%, var(--violet));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+
+      .hero-copy {
+        max-width: 620px;
+        margin-bottom: 28px;
+        color: var(--muted);
+        font-size: clamp(17px, 2vw, 20px);
+        line-height: 1.62;
+      }
+
+      .hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+      }
+
+      .release-note {
+        margin-top: 13px;
+        color: var(--faint);
+        font-size: 13px;
+      }
+
+      .trust-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 9px;
+        margin-top: 28px;
+      }
+
+      .trust-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 11px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgb(255 255 255 / 0.035);
+        color: #c5d3dc;
+        font-size: 12px;
+        font-weight: 680;
+      }
+
+      .trust-pill svg {
+        color: var(--cyan);
+      }
+
+      .hero-visual {
+        position: relative;
+        min-height: 560px;
+      }
+
+      .orb {
+        position: absolute;
+        border-radius: 999px;
+        filter: blur(34px);
+        opacity: 0.42;
+      }
+
+      .orb.one {
+        top: 42px;
+        right: 38px;
+        width: 150px;
+        height: 150px;
+        background: var(--cyan);
+      }
+
+      .orb.two {
+        bottom: 48px;
+        left: 18px;
+        width: 190px;
+        height: 190px;
+        background: var(--violet);
+      }
+
+      .browser-shot {
+        position: relative;
+        z-index: 1;
+        overflow: hidden;
+        border: 1px solid rgb(255 255 255 / 0.12);
+        border-radius: 28px;
+        background: #071018;
+        box-shadow: var(--shadow);
+      }
+
+      .browser-shot.hero-main {
+        transform: rotate(1.2deg);
+      }
+
+      .browser-shot.hero-main:hover {
+        transform: rotate(0deg) translateY(-3px);
+      }
+
+      .browser-shot {
+        transition: transform 220ms ease;
+      }
+
+      .browser-bar {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        height: 36px;
+        padding: 0 14px;
+        border-bottom: 1px solid rgb(255 255 255 / 0.08);
+        background: rgb(255 255 255 / 0.035);
+      }
+
+      .browser-bar span {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background: rgb(255 255 255 / 0.2);
+      }
+
+      .browser-bar span:nth-child(1) {
+        background: #ff6c64;
+      }
+
+      .browser-bar span:nth-child(2) {
+        background: #ffc35c;
+      }
+
+      .browser-bar span:nth-child(3) {
+        background: #5ee39b;
+      }
+
+      .floating-shot {
+        position: absolute;
+        z-index: 2;
+        right: -18px;
+        bottom: 12px;
+        width: min(390px, 52%);
+        overflow: hidden;
+        border: 1px solid rgb(255 255 255 / 0.14);
+        border-radius: 22px;
+        background: #071018;
+        box-shadow: 0 26px 80px rgb(0 0 0 / 0.52);
+        transform: rotate(-2.5deg);
+      }
+
+      .signal-card {
+        position: absolute;
+        z-index: 3;
+        top: 40px;
+        left: -12px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        border: 1px solid rgb(72 234 216 / 0.22);
+        border-radius: 18px;
+        background: rgb(8 18 27 / 0.78);
+        box-shadow: 0 18px 50px rgb(0 0 0 / 0.34);
+        backdrop-filter: blur(18px);
+      }
+
+      .signal-icon {
+        display: grid;
+        width: 38px;
+        height: 38px;
+        place-items: center;
+        border-radius: 13px;
+        background: linear-gradient(135deg, rgb(72 234 216 / 0.22), rgb(148 120 255 / 0.24));
+        color: var(--cyan);
+      }
+
+      .signal-card strong {
+        display: block;
+        font-size: 13px;
+      }
+
+      .signal-card small {
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .section {
+        padding: 78px 0;
+      }
+
+      .section-heading {
+        max-width: 720px;
+        margin-bottom: 34px;
+      }
+
+      .section-heading.center {
+        margin-inline: auto;
+        text-align: center;
+      }
+
+      .section-kicker {
+        margin-bottom: 9px;
+        color: var(--cyan);
+        font-size: 12px;
+        font-weight: 820;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      h2 {
+        margin-bottom: 14px;
+        font-size: clamp(34px, 4.8vw, 56px);
+        line-height: 1;
+        letter-spacing: -0.058em;
+      }
+
+      .section-heading p,
+      .muted {
+        color: var(--muted);
+        line-height: 1.7;
+      }
+
+      .feature-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+
+      .feature-card,
+      .model-card,
+      .download-card,
+      .privacy-panel,
+      .step-card {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+        background:
+          radial-gradient(120% 80% at 0% 0%, rgb(72 234 216 / 0.055), transparent 62%),
+          var(--panel);
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+      }
+
+      .feature-card {
+        min-height: 220px;
+        padding: 24px;
+        transition:
+          transform 180ms ease,
+          border-color 180ms ease,
+          background 180ms ease;
+      }
+
+      .feature-card:hover {
+        transform: translateY(-4px);
+        border-color: rgb(72 234 216 / 0.28);
+      }
+
+      .feature-icon {
+        display: grid;
+        width: 44px;
+        height: 44px;
+        margin-bottom: 26px;
+        place-items: center;
+        border: 1px solid rgb(72 234 216 / 0.2);
+        border-radius: 15px;
+        background: rgb(72 234 216 / 0.08);
+        color: var(--cyan);
+      }
+
+      .feature-card h3,
+      .model-card h3,
+      .download-card h3,
+      .step-card h3 {
+        margin-bottom: 9px;
+        font-size: 18px;
+        letter-spacing: -0.025em;
+      }
+
+      .feature-card p,
+      .model-card p,
+      .download-card p,
+      .step-card p {
+        margin-bottom: 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.65;
+      }
+
+      .showcase {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }
+
+      .showcase figure {
+        margin: 0;
+      }
+
+      .showcase .browser-shot {
+        height: 100%;
+      }
+
+      .showcase figcaption {
+        margin-top: 12px;
+        color: var(--muted);
+        font-size: 13px;
+        text-align: center;
+      }
+
+      .steps {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+        counter-reset: steps;
+      }
+
+      .step-card {
+        padding: 22px;
+      }
+
+      .step-number {
+        display: inline-grid;
+        width: 34px;
+        height: 34px;
+        margin-bottom: 24px;
+        place-items: center;
+        border-radius: 12px;
+        background: linear-gradient(135deg, rgb(72 234 216 / 0.2), rgb(148 120 255 / 0.22));
+        color: #cffff8;
+        font-size: 13px;
+        font-weight: 820;
+      }
+
+      .models-layout {
+        display: grid;
+        grid-template-columns: 0.9fr 1.1fr;
+        gap: 18px;
+        align-items: stretch;
+      }
+
+      .model-card {
+        padding: 26px;
+      }
+
+      .model-list {
+        display: grid;
+        gap: 12px;
+      }
+
+      .model-row {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 12px;
+        align-items: center;
+        padding: 13px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: rgb(255 255 255 / 0.032);
+      }
+
+      .model-mark {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border-radius: 12px;
+        background: rgb(72 234 216 / 0.09);
+        color: var(--cyan);
+      }
+
+      .model-row strong {
+        display: block;
+        font-size: 14px;
+      }
+
+      .model-row small {
+        color: var(--muted);
+      }
+
+      .tag {
+        padding: 5px 8px;
+        border-radius: 999px;
+        background: rgb(72 234 216 / 0.09);
+        color: #9ef7ec;
+        font-size: 11px;
+        font-weight: 740;
+        white-space: nowrap;
+      }
+
+      .tag.violet {
+        background: rgb(148 120 255 / 0.13);
+        color: #cec1ff;
+      }
+
+      .privacy-panel {
+        display: grid;
+        grid-template-columns: 1.05fr 0.95fr;
+        gap: 24px;
+        padding: clamp(26px, 5vw, 46px);
+        border-radius: var(--radius-lg);
+        background:
+          radial-gradient(90% 120% at 100% 0%, rgb(148 120 255 / 0.11), transparent 58%),
+          radial-gradient(90% 120% at 0% 100%, rgb(72 234 216 / 0.09), transparent 58%),
+          var(--panel-strong);
+      }
+
+      .privacy-list {
+        display: grid;
+        gap: 12px;
+        align-content: center;
+      }
+
+      .privacy-item {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: rgb(255 255 255 / 0.032);
+      }
+
+      .privacy-item svg {
+        flex: 0 0 auto;
+        margin-top: 2px;
+        color: var(--cyan);
+      }
+
+      .privacy-item strong {
+        display: block;
+        margin-bottom: 3px;
+      }
+
+      .privacy-item span {
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .download-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+
+      .download-card {
+        padding: 24px;
+      }
+
+      .os-icon {
+        display: grid;
+        width: 44px;
+        height: 44px;
+        margin-bottom: 22px;
+        place-items: center;
+        border-radius: 15px;
+        background: linear-gradient(135deg, rgb(72 234 216 / 0.14), rgb(148 120 255 / 0.16));
+        color: var(--cyan);
+      }
+
+      .download-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 20px;
+      }
+
+      .checksum-note {
+        margin-top: 24px;
+        color: var(--faint);
+        font-size: 13px;
+        text-align: center;
+      }
+
+      footer {
+        padding: 42px 0 50px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .footer-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+      }
+
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+      }
+
+      .footer-links a:hover {
+        color: var(--text);
+      }
+
+      @media (max-width: 980px) {
+        .nav-links {
+          display: none;
+        }
+
+        .hero,
+        .models-layout,
+        .privacy-panel {
+          grid-template-columns: 1fr;
+        }
+
+        .hero {
+          padding-top: 64px;
+        }
+
+        .hero-visual {
+          min-height: auto;
+        }
+
+        .feature-grid,
+        .download-grid {
+          grid-template-columns: 1fr 1fr;
+        }
+
+        .steps {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+
+      @media (max-width: 680px) {
+        .container {
+          width: min(100% - 28px, 1180px);
+        }
+
+        .nav {
+          width: calc(100% - 24px);
+        }
+
+        .nav-actions .button:not(.primary) {
+          display: none;
+        }
+
+        .hero {
+          gap: 28px;
+          padding: 52px 0;
+        }
+
+        h1 {
+          font-size: clamp(43px, 15vw, 62px);
+        }
+
+        .feature-grid,
+        .download-grid,
+        .showcase,
+        .steps {
+          grid-template-columns: 1fr;
+        }
+
+        .floating-shot,
+        .signal-card {
+          display: none;
+        }
+
+        .section {
+          padding: 56px 0;
+        }
+
+        .footer-inner {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="nav" aria-label="Main navigation">
+      <a class="brand" href="#top" aria-label="UseMemo home">
+        <img src="assets/icon.svg" alt="" />
+        <span>UseMemo</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#models">Models</a>
+        <a href="#download">Download</a>
+      </div>
+      <div class="nav-actions">
+        <a class="button small" href="https://github.com/itseasy21/UseMemo" target="_blank" rel="noreferrer">GitHub</a>
+        <a class="button small primary js-download-primary" href="https://github.com/itseasy21/UseMemo/releases/latest">Download</a>
+      </div>
+    </nav>
+
+    <main id="top">
+      <section class="hero container">
+        <div>
+          <div class="eyebrow">Local-first AI meeting studio</div>
+          <h1>Meetings that remember everything. <span class="gradient-text">Privately.</span></h1>
+          <p class="hero-copy">
+            UseMemo records both sides of the conversation, transcribes on your device, and turns meetings into searchable notes, decisions, follow-ups, and answers — without accounts or cloud AI.
+          </p>
+          <div class="hero-actions">
+            <a class="button primary js-download-primary" href="https://github.com/itseasy21/UseMemo/releases/latest">
+              <span class="js-primary-label">Download UseMemo</span>
+            </a>
+            <a class="button" href="https://github.com/itseasy21/UseMemo/releases/latest" target="_blank" rel="noreferrer">View all downloads</a>
+          </div>
+          <div class="release-note"><span class="js-version">Latest release loads automatically.</span> Free and open source under GPL-3.0.</div>
+          <div class="trust-row" aria-label="Product highlights">
+            <span class="trust-pill"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10Z"/></svg>No account required</span>
+            <span class="trust-pill"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>On-device transcription</span>
+            <span class="trust-pill"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 10h8M8 14h5"/></svg>Exportable notes</span>
+          </div>
+        </div>
+
+        <div class="hero-visual" aria-label="UseMemo product preview">
+          <div class="orb one"></div>
+          <div class="orb two"></div>
+          <div class="signal-card">
+            <div class="signal-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18V7l5 6 3-4 3 4 5-6v11"/></svg>
+            </div>
+            <div>
+              <strong>Private transcript intelligence</strong>
+              <small>You + them, locally labeled</small>
+            </div>
+          </div>
+          <div class="browser-shot hero-main">
+            <div class="browser-bar"><span></span><span></span><span></span></div>
+            <img src="assets/studio-dark.webp" alt="UseMemo meeting studio with summary, transcript evidence, audio playback, and assistant" />
+          </div>
+          <div class="floating-shot">
+            <div class="browser-bar"><span></span><span></span><span></span></div>
+            <img src="assets/dashboard-dark.webp" alt="UseMemo meetings dashboard" />
+          </div>
+        </div>
+      </section>
+
+      <section id="features" class="section container">
+        <div class="section-heading center">
+          <div class="section-kicker">Why UseMemo</div>
+          <h2>A meeting notebook that works offline.</h2>
+          <p>Capture the conversation, keep the evidence, and leave with artifacts you can use — not a cloud lock-in or a transcript you never open again.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card">
+            <div class="feature-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M7 7v10M17 7v10M2 10v4M22 10v4"/></svg></div>
+            <h3>Both sides of the call</h3>
+            <p>Capture microphone input and system/loopback audio as independent channels, labeled on one shared timeline.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v8Z"/></svg></div>
+            <h3>Ask the transcript</h3>
+            <p>Chat with meetings in a conversational assistant grounded in the transcript, notes, slides, and recent context.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div>
+            <h3>Searchable local vault</h3>
+            <p>Meetings, notes, transcripts, screenshots, and model files stay in a fast local vault you control.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+            <h3>Speaker-aware transcripts</h3>
+            <p>Your microphone is <code>You</code>; call audio becomes <code>Them</code> or separates into acoustic speakers when voices are distinct.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></div>
+            <h3>Export without friction</h3>
+            <p>Copy or download summaries and transcripts as Markdown or text, and keep the raw audio when you need it.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m12 2 2.4 7.2H22l-6 4.4 2.3 7.4-6.3-4.5-6.3 4.5L8 13.6 2 9.2h7.6L12 2Z"/></svg></div>
+            <h3>Strong models, fewer choices</h3>
+            <p>Pick fast English Parakeet, balanced Whisper Small, best-quality Whisper Large, and a lightweight or quality local assistant model.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="section container">
+        <div class="section-heading">
+          <div class="section-kicker">Product tour</div>
+          <h2>Designed around the conversation.</h2>
+        </div>
+        <div class="showcase">
+          <figure>
+            <div class="browser-shot">
+              <div class="browser-bar"><span></span><span></span><span></span></div>
+              <img src="assets/studio-dark.webp" alt="Meeting detail page with grounded summary and export controls" loading="lazy" />
+            </div>
+            <figcaption>Meeting studio with transcript evidence, audio playback, export, and assistant.</figcaption>
+          </figure>
+          <figure>
+            <div class="browser-shot">
+              <div class="browser-bar"><span></span><span></span><span></span></div>
+              <img src="assets/models-dark.webp" alt="AI model manager with local transcription and assistant models" loading="lazy" />
+            </div>
+            <figcaption>Install verified local models once, then work offline.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section container">
+        <div class="section-heading center">
+          <div class="section-kicker">How it works</div>
+          <h2>From conversation to answers in minutes.</h2>
+        </div>
+        <div class="steps">
+          <article class="step-card">
+            <span class="step-number">01</span>
+            <h3>Install models once</h3>
+            <p>Choose a voice-recognition model and assistant model. Downloads are verified and reused offline.</p>
+          </article>
+          <article class="step-card">
+            <span class="step-number">02</span>
+            <h3>Record naturally</h3>
+            <p>Start the meeting and let UseMemo capture microphone and system audio in the background.</p>
+          </article>
+          <article class="step-card">
+            <span class="step-number">03</span>
+            <h3>Review the evidence</h3>
+            <p>Read the transcript, jump to timestamps, correct notes, and inspect summaries with source references.</p>
+          </article>
+          <article class="step-card">
+            <span class="step-number">04</span>
+            <h3>Ask and export</h3>
+            <p>Ask follow-up questions, extract action items, and copy or download exactly what you need.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="privacy" class="section container">
+        <div class="privacy-panel">
+          <div>
+            <div class="section-kicker">Privacy architecture</div>
+            <h2>No cloud meeting pipeline.</h2>
+            <p class="muted">
+              UseMemo is built for conversations you would not hand to a transcription service. Audio, transcripts, summaries, screenshots, and the assistant context remain in the application’s local vault.
+            </p>
+            <p class="muted">
+              The only intentional network operation is downloading the open model weights you explicitly choose. There are no accounts, analytics, crash-reporting beacons, or hidden upload jobs.
+            </p>
+          </div>
+          <div class="privacy-list">
+            <div class="privacy-item">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
+              <div><strong>Local inference</strong><span>Speech recognition and assistant responses run with models installed on your machine.</span></div>
+            </div>
+            <div class="privacy-item">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
+              <div><strong>Local vault</strong><span>SQLite search, media, transcripts, notes, and exports stay in user-controlled storage.</span></div>
+            </div>
+            <div class="privacy-item">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
+              <div><strong>Transparent downloads</strong><span>Model artifacts use declared sizes and SHA-256 verification where digests are available.</span></div>
+            </div>
+            <div class="privacy-item">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
+              <div><strong>Open source</strong><span>The implementation is GPL-3.0 and auditable on GitHub.</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="models" class="section container">
+        <div class="models-layout">
+          <div class="section-heading">
+            <div class="section-kicker">Local model choices</div>
+            <h2>Fast when you want it. Accurate when you need it.</h2>
+            <p>UseMemo intentionally keeps the catalog small: strong options, clear recommendations, and no obsolete model clutter.</p>
+          </div>
+          <div class="model-card">
+            <h3>Voice recognition</h3>
+            <div class="model-list" aria-label="Voice recognition models">
+              <div class="model-row"><span class="model-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18V7l5 6 3-4 3 4 5-6v11"/></svg></span><div><strong>Parakeet Unified EN</strong><small>Fast English-only transcription</small></div><span class="tag">Recommended</span></div>
+              <div class="model-row"><span class="model-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M7 7v10M17 7v10"/></svg></span><div><strong>Whisper Small</strong><small>Lightweight balanced multilingual choice</small></div><span class="tag">Balanced</span></div>
+              <div class="model-row"><span class="model-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M7 7v10M17 7v10M2 10v4M22 10v4"/></svg></span><div><strong>Whisper Large v3 Turbo</strong><small>Best quality for difficult audio</small></div><span class="tag violet">Quality</span></div>
+            </div>
+            <h3 style="margin-top:24px">Assistant and summaries</h3>
+            <div class="model-list" aria-label="Assistant models">
+              <div class="model-row"><span class="model-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 2 2.4 7.2H22l-6 4.4 2.3 7.4-6.3-4.5-6.3 4.5L8 13.6 2 9.2h7.6L12 2Z"/></svg></span><div><strong>Qwen 3.5 4B</strong><small>Fast lightweight summaries and chat</small></div><span class="tag">Fast</span></div>
+              <div class="model-row"><span class="model-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 2 2.4 7.2H22l-6 4.4 2.3 7.4-6.3-4.5-6.3 4.5L8 13.6 2 9.2h7.6L12 2Z"/></svg></span><div><strong>Gemma 4 E4B IT</strong><small>Higher-quality synthesis with more memory</small></div><span class="tag violet">Best quality</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="download" class="section container">
+        <div class="section-heading center">
+          <div class="section-kicker">Download</div>
+          <h2>Install UseMemo.</h2>
+          <p>Choose the installer for your operating system. The buttons below resolve to the newest GitHub Release automatically.</p>
+        </div>
+        <div class="download-grid">
+          <article class="download-card">
+            <div class="os-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a8 8 0 0 0-8 8v4a8 8 0 0 0 16 0v-4a8 8 0 0 0-8-8Z"/><path d="M12 6v4"/></svg></div>
+            <h3>macOS</h3>
+            <p>Apple silicon and Intel DMG installers.</p>
+            <div class="download-buttons">
+              <a class="button small primary" id="download-mac-arm" href="https://github.com/itseasy21/UseMemo/releases/latest">Apple silicon</a>
+              <a class="button small" id="download-mac-intel" href="https://github.com/itseasy21/UseMemo/releases/latest">Intel</a>
+            </div>
+          </article>
+          <article class="download-card">
+            <div class="os-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></div>
+            <h3>Windows</h3>
+            <p>MSI installer or portable-style executable installer.</p>
+            <div class="download-buttons">
+              <a class="button small primary" id="download-windows-msi" href="https://github.com/itseasy21/UseMemo/releases/latest">MSI</a>
+              <a class="button small" id="download-windows-exe" href="https://github.com/itseasy21/UseMemo/releases/latest">EXE</a>
+            </div>
+          </article>
+          <article class="download-card">
+            <div class="os-icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 2 7l10 5 10-5-10-5ZM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></div>
+            <h3>Linux</h3>
+            <p>AppImage for most distributions, plus DEB and RPM packages.</p>
+            <div class="download-buttons">
+              <a class="button small primary" id="download-linux-appimage" href="https://github.com/itseasy21/UseMemo/releases/latest">AppImage</a>
+              <a class="button small" id="download-linux-deb" href="https://github.com/itseasy21/UseMemo/releases/latest">DEB</a>
+              <a class="button small" id="download-linux-rpm" href="https://github.com/itseasy21/UseMemo/releases/latest">RPM</a>
+            </div>
+          </article>
+        </div>
+        <p class="checksum-note">Verify installers with the SHA256SUMS files attached to <a href="https://github.com/itseasy21/UseMemo/releases/latest" target="_blank" rel="noreferrer">the latest release</a>.</p>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container footer-inner">
+        <div class="brand"><img src="assets/icon.svg" alt="" width="28" height="28" /><span>UseMemo</span></div>
+        <div>Open source meeting intelligence · GPL-3.0-or-later</div>
+        <div class="footer-links">
+          <a href="https://github.com/itseasy21/UseMemo" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://github.com/itseasy21/UseMemo/releases" target="_blank" rel="noreferrer">Releases</a>
+          <a href="https://github.com/itseasy21/UseMemo/issues" target="_blank" rel="noreferrer">Issues</a>
+          <a href="https://github.com/itseasy21/UseMemo/blob/main/LICENSE" target="_blank" rel="noreferrer">License</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      const releasePage = "https://github.com/itseasy21/UseMemo/releases/latest";
+      const releaseApi = "https://api.github.com/repos/itseasy21/UseMemo/releases/latest";
+      const buttons = {
+        macArm: document.getElementById("download-mac-arm"),
+        macIntel: document.getElementById("download-mac-intel"),
+        windowsMsi: document.getElementById("download-windows-msi"),
+        windowsExe: document.getElementById("download-windows-exe"),
+        linuxAppImage: document.getElementById("download-linux-appimage"),
+        linuxDeb: document.getElementById("download-linux-deb"),
+        linuxRpm: document.getElementById("download-linux-rpm"),
+      };
+
+      function formatBytes(bytes) {
+        if (!bytes) return "";
+        const units = ["B", "KB", "MB", "GB"];
+        let value = bytes;
+        let unit = 0;
+        while (value >= 1024 && unit < units.length - 1) {
+          value /= 1024;
+          unit += 1;
+        }
+        return `${value.toFixed(value >= 100 || unit === 0 ? 0 : 1)} ${units[unit]}`;
+      }
+
+      function chooseAssets(assets) {
+        const lower = assets.map((asset) => ({ ...asset, lowerName: asset.name.toLowerCase() }));
+        const find = (predicate) => lower.find((asset) => predicate(asset.lowerName));
+        return {
+          macArm: find((name) => name.endsWith(".dmg") && name.includes("macos_arm64")),
+          macIntel: find((name) => name.endsWith(".dmg") && name.includes("macos_x86_64")),
+          windowsMsi: find((name) => name.endsWith(".msi") && name.includes("windows_x86_64")),
+          windowsExe: find((name) => name.endsWith(".exe") && name.includes("windows_x86_64")),
+          linuxAppImage: find((name) => name.endsWith(".appimage") && name.includes("linux_x86_64")),
+          linuxDeb: find((name) => name.endsWith(".deb") && name.includes("linux_x86_64")),
+          linuxRpm: find((name) => name.endsWith(".rpm") && name.includes("linux_x86_64")),
+        };
+      }
+
+      function applyAsset(button, asset, fallbackText) {
+        if (!button) return;
+        if (!asset) {
+          button.href = releasePage;
+          button.textContent = fallbackText;
+          return;
+        }
+        button.href = asset.browser_download_url;
+        button.textContent = `${fallbackText} · ${formatBytes(asset.size)}`;
+      }
+
+      function detectPreferredAsset(assets) {
+        const ua = navigator.userAgent.toLowerCase();
+        const platform = (navigator.platform || "").toLowerCase();
+        const userAgentData = navigator.userAgentData || {};
+        const dataPlatform = (userAgentData.platform || "").toLowerCase();
+        const mobileOrTablet =
+          userAgentData.mobile === true ||
+          dataPlatform.includes("android") ||
+          dataPlatform.includes("ios") ||
+          /android|iphone|ipad|ipod|mobile/.test(ua) ||
+          (platform === "macintel" && navigator.maxTouchPoints > 1);
+        if (mobileOrTablet) return null;
+
+        if (ua.includes("windows")) return assets.windowsMsi || assets.windowsExe;
+        if (platform.includes("mac") || ua.includes("mac os x")) {
+          // Mac browsers intentionally report "MacIntel" on Apple silicon too.
+          // Never auto-select a Mac build: even a release with only one artifact
+          // may be the wrong architecture for this visitor.
+          return null;
+        }
+        if (ua.includes("linux")) return assets.linuxAppImage || assets.linuxDeb || assets.linuxRpm;
+        return null;
+      }
+
+      function loadRelease() {
+        return fetch("release.json", { cache: "no-store" })
+          .then((response) => {
+            if (!response.ok) throw new Error("No pre-resolved release metadata");
+            return response.json();
+          })
+          .then((release) => {
+            if (!release || !Array.isArray(release.assets) || release.assets.length === 0) {
+              throw new Error("Invalid pre-resolved release metadata");
+            }
+            return release;
+          })
+          .catch(() =>
+            fetch(releaseApi, { headers: { Accept: "application/vnd.github+json" } }).then((response) => {
+              if (!response.ok) throw new Error(`GitHub release request failed: ${response.status}`);
+              return response.json();
+            }),
+          );
+      }
+
+      loadRelease()
+        .then((release) => {
+          const assets = chooseAssets(release.assets || []);
+          applyAsset(buttons.macArm, assets.macArm, "Apple silicon");
+          applyAsset(buttons.macIntel, assets.macIntel, "Intel");
+          applyAsset(buttons.windowsMsi, assets.windowsMsi, "MSI");
+          applyAsset(buttons.windowsExe, assets.windowsExe, "EXE");
+          applyAsset(buttons.linuxAppImage, assets.linuxAppImage, "AppImage");
+          applyAsset(buttons.linuxDeb, assets.linuxDeb, "DEB");
+          applyAsset(buttons.linuxRpm, assets.linuxRpm, "RPM");
+
+          document.querySelectorAll(".js-version").forEach((node) => {
+            node.textContent = `${release.tag_name} · published ${new Date(release.published_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}.`;
+          });
+
+          const preferred = detectPreferredAsset(assets);
+          if (preferred) {
+            document.querySelectorAll(".js-download-primary").forEach((button) => {
+              button.href = preferred.browser_download_url;
+            });
+            document.querySelectorAll(".js-primary-label").forEach((node) => {
+              node.textContent = `Download ${release.tag_name}`;
+            });
+          }
+        })
+        .catch(() => {
+          document.querySelectorAll(".js-version").forEach((node) => {
+            node.textContent = "Latest installers are available on GitHub Releases.";
+          });
+        });
+    </script>
+  </body>
+</html>

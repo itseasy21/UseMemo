@@ -41,6 +41,7 @@ jobs:
         run: |
           pnpm brand:test
           pnpm package:test
+          pnpm website:test
           pnpm airgap:test
 
       - name: Typecheck frontend

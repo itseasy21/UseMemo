@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="UseMemo app icon">
+  <defs>
+    <linearGradient id="tile" x1="178" y1="104" x2="852" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#132230"/>
+      <stop offset="0.52" stop-color="#08121d"/>
+      <stop offset="1" stop-color="#05090f"/>
+    </linearGradient>
+    <radialGradient id="ambient-cyan" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(314 252) rotate(47) scale(480)">
+      <stop offset="0" stop-color="#35dfd5" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#35dfd5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ambient-violet" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(736 774) rotate(128) scale(520)">
+      <stop offset="0" stop-color="#8d76ff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#8d76ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="signal" x1="236" y1="360" x2="786" y2="714" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#48ead8"/>
+      <stop offset="0.48" stop-color="#43cdea"/>
+      <stop offset="1" stop-color="#9478ff"/>
+    </linearGradient>
+    <filter id="signal-glow" x="-18%" y="-18%" width="136%" height="136%">
+      <feGaussianBlur stdDeviation="25" result="blur"/>
+      <feColorMatrix in="blur" values="0 0 0 0 0.16 0 0 0 0 0.78 0 0 0 0 0.86 0 0 0 .42 0"/>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" rx="228" fill="url(#tile)"/>
+  <rect width="1024" height="1024" rx="228" fill="url(#ambient-cyan)"/>
+  <rect width="1024" height="1024" rx="228" fill="url(#ambient-violet)"/>
+  <rect x="34" y="34" width="956" height="956" rx="198" fill="none" stroke="#ffffff" stroke-opacity=".07" stroke-width="3"/>
+
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M266 706V378l152 190 94-142 94 142 152-190v328" stroke="#02070c" stroke-width="118" opacity=".52" transform="translate(0 18)"/>
+    <path d="M266 688V360l152 190 94-142 94 142 152-190v328" stroke="url(#signal)" stroke-width="84" filter="url(#signal-glow)"/>
+  </g>
+
+  <circle cx="758" cy="688" r="42" fill="#9478ff"/>
+  <circle cx="758" cy="688" r="15" fill="#f6fbff"/>
+  <path d="M266 360l152 190 94-142 94 142 152-190" fill="none" stroke="#ffffff" stroke-opacity=".26" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
