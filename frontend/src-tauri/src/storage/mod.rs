@@ -1739,6 +1739,14 @@ pub fn sanitize_fts_snippet(raw: &str) -> String {
 }
 
 pub fn build_fts_query(raw: &str) -> Option<String> {
+    const STOPWORDS: &[&str] = &[
+        "a", "about", "an", "and", "are", "as", "at", "be", "been", "but", "by", "can", "could",
+        "did", "do", "does", "for", "from", "had", "has", "have", "how", "i", "in", "is", "it",
+        "me", "my", "of", "on", "or", "our", "that", "the", "their", "them", "they", "to", "was",
+        "we", "were", "what", "when", "where", "which", "who", "why", "will", "with", "you",
+        "your",
+    ];
+
     let terms: Vec<String> = raw
         .split_whitespace()
         .filter_map(|term| {
@@ -1746,18 +1754,35 @@ pub fn build_fts_query(raw: &str) -> Option<String> {
                 .chars()
                 .filter(|c| c.is_alphanumeric() || matches!(c, '_' | '-'))
                 .collect();
-            if cleaned.is_empty() {
-                None
-            } else {
-                Some(format!("\"{}\"*", cleaned.replace('"', "")))
-            }
+            (!cleaned.is_empty()).then_some(cleaned)
         })
         .collect();
     if terms.is_empty() {
-        None
-    } else {
-        Some(terms.join(" AND "))
+        return None;
     }
+
+    let content_terms: Vec<&String> = terms
+        .iter()
+        .filter(|term| {
+            let lower = term.to_ascii_lowercase();
+            lower.len() > 1 && !STOPWORDS.contains(&lower.as_str())
+        })
+        .collect();
+    let use_content_terms =
+        terms.len() >= 4 && content_terms.len() >= 2 && content_terms.len() < terms.len();
+    let selected: Vec<&String> = if use_content_terms {
+        content_terms
+    } else {
+        terms.iter().collect()
+    };
+    let operator = " AND ";
+    Some(
+        selected
+            .into_iter()
+            .map(|term| format!("\"{}\"*", term.replace('"', "")))
+            .collect::<Vec<_>>()
+            .join(operator),
+    )
 }
 
 fn speaker_color(name: &str) -> String {
@@ -2252,9 +2277,21 @@ mod tests {
     #[tokio::test]
     async fn fts_queries_are_sanitized() {
         let db = db().await;
-        db.create_meeting(CreateMeetingInput::default())
+        let meeting = db
+            .create_meeting(CreateMeetingInput::default())
             .await
             .unwrap();
+        db.insert_transcript_segment(
+            &meeting.id,
+            transcript_seg(1, "We decided to keep pricing unchanged for this quarter."),
+        )
+        .await
+        .unwrap();
+        assert!(!db
+            .search("what did we decide about pricing", SearchFilters::default())
+            .await
+            .unwrap()
+            .is_empty());
         for query in ["\"", "*", "OR", "NEAR(", "a\"b", "🙂"] {
             let result = db.search(query, SearchFilters::default()).await;
             assert!(result.is_ok(), "query {query:?} failed: {result:?}");
@@ -2263,6 +2300,14 @@ mod tests {
         assert_eq!(
             build_fts_query("hello world").unwrap(),
             "\"hello\"* AND \"world\"*"
+        );
+        assert_eq!(
+            build_fts_query("what did we decide about pricing").unwrap(),
+            "\"decide\"* AND \"pricing\"*"
+        );
+        assert_eq!(
+            build_fts_query("pricing decision").unwrap(),
+            "\"pricing\"* AND \"decision\"*"
         );
     }
 
