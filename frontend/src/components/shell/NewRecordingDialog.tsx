@@ -53,7 +53,7 @@ import {
 } from "@/lib/host";
 import { openHud } from "@/lib/hud";
 import { isImeComposing } from "@/lib/ime";
-import { modKeyPrefix } from "@/lib/platform";
+import { isMobileHostPlatform, modKeyPrefix } from "@/lib/platform";
 import { formatHostError, isTauri } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -129,6 +129,7 @@ export function NewRecordingDialog() {
   const attemptRef = useRef(0);
   const peakMicRef = useRef(0);
   const modKey = modKeyPrefix();
+  const mobileHost = isMobileHostPlatform();
 
   const systemAvailable = capabilities?.systemAudio ?? !isTauri();
   const systemPermissionMissing = Boolean(
@@ -569,14 +570,16 @@ export function NewRecordingDialog() {
                 </Button>
                 {isTauri() && meetingId && (
                   <>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      leading={<MonitorUp className="size-3.5" />}
-                      onClick={minimizeToHud}
-                    >
-                      Mini HUD
-                    </Button>
+                    {!mobileHost && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        leading={<MonitorUp className="size-3.5" />}
+                        onClick={minimizeToHud}
+                      >
+                        Mini HUD
+                      </Button>
+                    )}
                     <Button
                       variant="primary"
                       size="sm"

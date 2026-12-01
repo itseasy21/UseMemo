@@ -19,6 +19,7 @@ This document is for contributors building or modifying UseMemo. The main [READM
   - macOS: Xcode Command Line Tools
   - Windows: WebView2 and the MSVC build tools
   - Linux: WebKitGTK, PulseAudio/PipeWire development libraries, SPIRV-Headers, libvulkan-dev, plus a Vulkan SDK shader compiler and headers, AppImage packaging tools
+  - Android: JDK 17, Android SDK platform/build-tools, an NDK, and the Rust Android targets. Use `pnpm android:check` or `pnpm android:apk`; these scripts configure the NDK compiler and CMake toolchain automatically.
 
 ## Run locally
 
