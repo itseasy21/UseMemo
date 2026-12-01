@@ -161,8 +161,11 @@ fn html_escape(raw: &str) -> String {
 }
 
 fn is_remote_image_url(url: &str) -> bool {
-    let lowered = url.trim().to_ascii_lowercase();
-    lowered.starts_with("https://") || lowered.starts_with("http://") || lowered.starts_with("//")
+    let trimmed = url.trim();
+    if trimmed.to_ascii_lowercase().starts_with("data:") {
+        return false;
+    }
+    trimmed.contains(':') || trimmed.starts_with('/') || trimmed.starts_with('\\')
 }
 
 fn render_html_document(product_name: &str, title: &str, markdown: &str) -> String {
