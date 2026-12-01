@@ -1,15 +1,55 @@
 "use client";
 
-import { Mic, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
+import { useState } from "react";
+import { Download, Loader2, Mic, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
 
 import { FollowUpQueue } from "@/components/home/FollowUpQueue";
 import { LocalRecordings } from "@/components/home/LocalRecordings";
 import { AppShell } from "@/components/shell/AppShell";
 import { Button } from "@/components/ui/Button";
+import { exportAllMeetings } from "@/lib/host";
+import { formatHostError, isTauri } from "@/lib/tauri";
 import { useWorkspaceStore } from "@/stores/workspace";
 
 export function Dashboard() {
   const openOnboarding = useWorkspaceStore((state) => state.openOnboarding);
+  const pushToast = useWorkspaceStore((state) => state.pushToast);
+  const [exportingAll, setExportingAll] = useState(false);
+
+  const handleExportAll = async () => {
+    if (exportingAll) return;
+    if (!isTauri()) {
+      pushToast(
+        "Export all ready",
+        "Batch Markdown export writes to the vault inside the desktop app.",
+        "accent",
+      );
+      return;
+    }
+    setExportingAll(true);
+    try {
+      const outcome = await exportAllMeetings();
+      if (outcome) {
+        if (outcome.failed === 0) {
+          pushToast(
+            "Exported meeting library",
+            `${outcome.exported} meetings · ${outcome.copiedImages} slide assets`,
+            "success",
+          );
+        } else {
+          pushToast(
+            "Export finished with errors",
+            `${outcome.exported} exported, ${outcome.failed} failed. ${outcome.errors[0] ?? ""}`,
+            "danger",
+          );
+        }
+      }
+    } catch (error) {
+      pushToast("Could not export meetings", formatHostError(error), "danger");
+    } finally {
+      setExportingAll(false);
+    }
+  };
   return (
     <AppShell rightMode="home">
       <div className="mx-auto w-full max-w-[980px] px-5 pb-20 pt-8 sm:px-8 lg:px-10">
@@ -50,7 +90,22 @@ export function Dashboard() {
               ))}
             </div>
           </div>
-          <div className="relative z-10 ml-auto self-start">
+          <div className="relative z-10 ml-auto flex self-start gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={exportingAll}
+              leading={
+                exportingAll ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Download className="size-3.5" />
+                )
+              }
+              onClick={() => void handleExportAll()}
+            >
+              Export all
+            </Button>
             <Button
               variant="secondary"
               size="sm"
