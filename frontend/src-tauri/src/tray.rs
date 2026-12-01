@@ -21,7 +21,7 @@ const TRAY_MIC_PREFIX: &str = "tray-mic:";
 #[serde(rename_all = "camelCase")]
 pub struct TrayActionPayload {
     pub action: String,
-    pub microphone: String,
+    pub microphone: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -34,7 +34,7 @@ pub struct TrayMicrophonePayload {
 pub struct TrayHandles {
     pub start_item: MenuItem<Wry>,
     pub status_item: MenuItem<Wry>,
-    pub selected_mic: Arc<Mutex<String>>,
+    pub selected_mic: Arc<Mutex<Option<String>>>,
 }
 
 pub fn setup_tray(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
@@ -133,7 +133,7 @@ pub fn setup_tray(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         .item(&quit_item)
         .build()?;
 
-    let selected_mic = Arc::new(Mutex::new(String::new()));
+    let selected_mic = Arc::new(Mutex::new(None));
     app.manage(TrayHandles {
         start_item: start_item.clone(),
         status_item: status_item.clone(),
@@ -188,7 +188,7 @@ pub fn setup_tray(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 if let Ok(mut guard) = selected_mic_for_handler.lock() {
-                    *guard = chosen_device.clone();
+                    *guard = Some(chosen_device.clone());
                 }
                 let label = mic_items_for_handler
                     .iter()

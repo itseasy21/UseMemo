@@ -156,7 +156,7 @@ export type ModelDownloadProgressPayload = {
 
 export type TrayActionPayload = {
   action: string;
-  microphone: string;
+  microphone: string | null;
 };
 
 export type TrayMicrophonePayload = {
