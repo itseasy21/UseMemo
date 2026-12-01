@@ -19,6 +19,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Pill } from "@/components/ui/Pill";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { useModelDownloadProgress } from "@/hooks/use-host-event";
+import { DEMO_MODELS } from "@/lib/demo-data";
 import { formatBytes } from "@/lib/format";
 import {
   downloadModel,
@@ -47,6 +48,23 @@ type SetupModel = {
 
 function artifactBytes(artifact: ModelArtifactRecord) {
   return artifact.files.reduce((sum, file) => sum + file.sizeBytes, 0);
+}
+
+function demoEntries(): SetupModel[] {
+  return DEMO_MODELS.map((model) => ({
+    artifact: {
+      id: model.id,
+      role: model.role.includes("Speech") ? "asr" : "slm",
+      repo: model.repo,
+      files: model.files,
+      description: model.description,
+      minRamGb: model.minRamGb,
+      recommended: model.recommended,
+      accelerator: model.accelerator,
+    } as ModelArtifactRecord,
+    installed: model.status === "installed",
+    bytes: model.files.reduce((sum, file) => sum + file.sizeBytes, 0),
+  }));
 }
 
 function modelName(id: string) {
@@ -171,7 +189,7 @@ export function OnboardingWizard() {
 
   const asrModels = useMemo<SetupModel[]>(() => {
     const order = ["parakeet-unified-en", "whisper-small", "whisper-large-v3-turbo"];
-    return (hub?.models ?? [])
+    return (hub?.models ?? demoEntries())
       .filter((entry) => entry.artifact.role === "asr" || entry.artifact.role === "fallback_asr")
       .map((entry) => ({
         artifact: entry.artifact,
@@ -183,7 +201,7 @@ export function OnboardingWizard() {
 
   const slmModels = useMemo<SetupModel[]>(() => {
     const order = ["qwen3.5-4b", "gemma-4-e4b-it"];
-    return (hub?.models ?? [])
+    return (hub?.models ?? demoEntries())
       .filter((entry) => entry.artifact.role === "slm" || entry.artifact.role === "pro_slm")
       .map((entry) => ({
         artifact: entry.artifact,
