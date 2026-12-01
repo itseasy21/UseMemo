@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
-use memo_mobile_audio::MobileAudioExt;
+use memo_mobile_audio::{MicrophonePermission, MobileAudioExt};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Mutex;
@@ -344,6 +344,16 @@ pub async fn probe_microphone(
     if state.recording.lock().await.is_some() {
         return Err(AppError::Capture(
             "stop the active recording before testing the microphone".into(),
+        ));
+    }
+
+    let permission = app
+        .mobile_audio()
+        .microphone_permission()
+        .map_err(|error| AppError::Capture(error.to_string()))?;
+    if permission != MicrophonePermission::Granted {
+        return Err(AppError::Capture(
+            "allow microphone access before testing the microphone".into(),
         ));
     }
 
