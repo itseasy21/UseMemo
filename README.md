@@ -1,7 +1,7 @@
 <div align="center">
   <img src="brand/assets/icon.svg" width="88" height="88" alt="UseMemo logo" />
   <h1>UseMemo</h1>
-  <p><strong>Private meeting notes, transcription, and AI answers — all on your device.</strong></p>
+  <p><strong>Private meeting notes, transcription, and AI answers on your device.</strong></p>
   <p>
     <a href="https://github.com/itseasy21/UseMemo/releases/latest"><img src="https://img.shields.io/badge/download-latest%20release-35d6d0?style=for-the-badge" alt="Download latest release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/GPL--3.0-open%20source-8d76ff?style=for-the-badge" alt="GPL-3.0 open source license" /></a>
@@ -27,13 +27,13 @@ Every release includes checksums so you can verify the installer before opening 
 
 ## What UseMemo does
 
-- **Records both sides of a meeting** — your microphone plus system/loopback audio where the operating system supports it.
-- **Transcribes locally** — choose fast English Parakeet transcription or Whisper for broader language support.
-- **Separates speakers** — microphone audio is labeled `You`; remote/system audio is labeled `Them` or separated into speakers when voices are acoustically distinct.
-- **Creates useful meeting artifacts** — concise summaries, decisions, action items, notes, and searchable transcripts.
-- **Answers questions in context** — the assistant uses the meeting transcript and your recent conversation instead of returning isolated summary bullets.
-- **Exports what you need** — copy or download the transcript and summary as Markdown or text, and export the original audio.
-- **Keeps everything in a local vault** — meetings, transcripts, notes, screenshots, models, and search stay on your machine.
+- **Records both sides of a meeting**: your microphone plus system/loopback audio where the operating system supports it.
+- **Transcribes locally**: choose fast English Parakeet transcription or Whisper for broader language support.
+- **Separates speakers**: microphone audio is labeled `You`; remote/system audio is labeled `Them` or separated into speakers when voices are acoustically distinct.
+- **Creates useful meeting artifacts**: concise summaries, decisions, action items, notes, and searchable transcripts.
+- **Answers questions in context**: the assistant uses the meeting transcript and your recent conversation instead of returning isolated summary bullets.
+- **Exports what you need**: copy or download the transcript and summary as Markdown or text, and export the original audio.
+- **Keeps everything in a local vault**: meetings, transcripts, notes, screenshots, models, and search stay on your machine.
 
 ## Private by design
 
@@ -73,7 +73,7 @@ Models are downloaded once, verified locally, and reused offline.
 
 <div align="center">
   <img src="website/assets/dashboard-dark.webp" width="48%" alt="UseMemo meetings dashboard" />
-  <img src="website/assets/studio-dark.webp" width="48%" alt="UseMemo meeting studio with transcript and assistant" />
+  <img src="website/assets/studio-dark.webp" width="48%" alt="UseMemo meeting view with transcript and assistant" />
 </div>
 
 ## System support

@@ -61,7 +61,7 @@ export function meetingNotesMarkdown(meeting: Meeting): string {
   }
   const lines = meeting.notes.map((note) => {
     const stamp = new Date(note.startMs).toISOString().slice(11, 19);
-    return `- **${stamp}** — ${note.text}`;
+    return `- **${stamp}**: ${note.text}`;
   });
   return [`# ${meeting.title}`, "", ...lines].join("\n");
 }

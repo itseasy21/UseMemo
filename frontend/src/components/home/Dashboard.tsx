@@ -36,7 +36,7 @@ export function Dashboard() {
             <div className="relative z-10 mt-5 flex flex-wrap gap-2">
               {[
                 [Mic, "Dual-channel capture"],
-                [Sparkles, "Transcript-grounded AI"],
+                [Sparkles, "Transcript-based AI"],
                 [ShieldCheck, "Private local vault"],
               ].map(([Icon, label]) => (
                 <span

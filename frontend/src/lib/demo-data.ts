@@ -214,7 +214,7 @@ const q3Launch: Meeting = {
       id: "q3-n4",
       startMs: 260_000,
       kind: "note",
-      text: "Slide: three-phase rollout — 250-account beta → GA → partner enablement.",
+      text: "Slide: three-phase rollout: 250-account beta → GA → partner enablement.",
     },
     {
       id: "q3-n5",
@@ -373,7 +373,7 @@ const q3Launch: Meeting = {
       endMs: 2_640_000,
       speakerId: "sarah",
       confirmedText: "We'll walk the beta list on Monday.",
-      unconfirmedText: "And then confirm the support rota with—",
+      unconfirmedText: "And then confirm the support rota with...",
       live: true,
     },
   ],
@@ -384,7 +384,7 @@ const q3Launch: Meeting = {
       title: "Three-phase rollout",
       caption: "Launch sequencing",
       slideText:
-        "Phase 1 — 250-account beta · Phase 2 — public GA after rollback proof · Phase 3 — partner enablement.",
+        "Phase 1: 250-account beta · Phase 2: public GA after rollback proof · Phase 3: partner enablement.",
       palette: "emerald",
       trigger: "slide-change",
     },
@@ -394,7 +394,7 @@ const q3Launch: Meeting = {
       title: "Launch timeline",
       caption: "Beta gate + GA dependency",
       slideText:
-        "Weeks 0–3: migration dry runs · Week 3: beta · GA: after two clean dry runs · Week 8: partner enablement.",
+        "Weeks 0 to 3: migration dry runs · Week 3: beta · GA: after two clean dry runs · Week 8: partner enablement.",
       palette: "indigo",
       trigger: "interval",
     },
@@ -657,7 +657,7 @@ const billingArch: Meeting = {
       endMs: 1_938_000,
       speakerId: "alex",
       confirmedText: "That sequence is defensible to finance.",
-      unconfirmedText: "The only open question is who owns the replay—",
+      unconfirmedText: "The only open question is who owns the replay...",
       live: true,
     },
   ],
@@ -990,7 +990,7 @@ const designCrit: Meeting = {
     paragraphs: [
       {
         id: "dc-sum-p1",
-        text: "First-run friction concentrates on the consent step. The team will move consent after the first recording and surface the local vault path so the privacy promise is concrete.",
+        text: "First-run drop-off concentrates on the consent step. The team will move consent after the first recording and surface the local vault path so the privacy promise is concrete.",
         evidence: [
           { kind: "transcript", id: "dc-t2" },
           { kind: "transcript", id: "dc-t4" },
@@ -1242,7 +1242,7 @@ export const DEMO_MODELS: DemoModel[] = [
     role: "Synthesis SLM",
     repo: MODEL_REGISTRY.defaultSlmRepo,
     description:
-      "Lightweight local LLM for fast grounded summaries, action items, and conversational transcript Q&A.",
+      "Lightweight local LLM for transcript-based summaries, action items, and conversational Q&A.",
     files: [
       {
         filename: "Qwen3.5-4B-Q4_K_M.gguf",

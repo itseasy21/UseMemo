@@ -586,7 +586,7 @@ export function MeetingStudio({
     if (!isTauri() || meeting.isDemo) {
       pushToast(
         "AI Summary verified",
-        `${meeting.summary.groundedClaims}/${meeting.summary.totalClaims} claims grounded locally`,
+        `${meeting.summary.groundedClaims}/${meeting.summary.totalClaims} claims linked to sources`,
         "success",
       );
       return;

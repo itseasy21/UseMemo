@@ -385,11 +385,11 @@ export function OnboardingWizard() {
           <ShieldCheck className="size-6" aria-hidden="true" />
         </div>
         <h3 className="mt-4 text-xl font-semibold tracking-[-0.03em] text-text-primary">
-          Private meetings, ready in minutes
+          Set up private meeting recording
         </h3>
         <p className="mt-2 max-w-xl text-sm leading-6 text-text-muted">
-          UseMemo records, transcribes, summarizes, and answers questions locally. This short setup
-          checks audio access and lets you choose the models before your first recording.
+          UseMemo records, transcribes, summarizes, and answers questions locally. This setup checks
+          audio access and lets you choose models before your first recording.
         </p>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -523,7 +523,7 @@ export function OnboardingWizard() {
       open={open}
       onOpenChange={(nextOpen) => (nextOpen ? openOnboarding() : complete())}
       title="Set up UseMemo"
-      description="A quick local-first setup for audio, transcription, and AI."
+      description="Set up audio, transcription, and local AI."
       size="xl"
       footer={
         <>

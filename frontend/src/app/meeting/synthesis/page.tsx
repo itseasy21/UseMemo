@@ -25,7 +25,7 @@ function SynthesisQueryView() {
     return (
       <main className="flex h-dvh w-full flex-col items-center justify-center gap-3 bg-bg-primary px-6 text-center">
         <Loader2 className="size-6 animate-spin text-accent-primary" aria-hidden="true" />
-        <p className="text-sm font-medium text-text-primary">Loading grounded synthesis…</p>
+        <p className="text-sm font-medium text-text-primary">Loading meeting summary…</p>
         <p className="text-xs text-text-muted">Reading verified claims and evidence citations.</p>
       </main>
     );

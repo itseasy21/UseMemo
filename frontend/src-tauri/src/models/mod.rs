@@ -488,7 +488,7 @@ mod tests {
     #[tokio::test]
     async fn concurrent_identical_downloads_serialize_and_short_circuit_after_verification() {
         let body = vec![5u8; 16 * 1024];
-        // Only ONE HTTP connection is served — the second concurrent caller must
+        // Only ONE HTTP connection is served - the second concurrent caller must
         // wait on the per-artifact lock and then see the verified file on disk!
         let (base, server) = serve_once(body.clone(), 0);
         let dir = tempfile::tempdir().unwrap();

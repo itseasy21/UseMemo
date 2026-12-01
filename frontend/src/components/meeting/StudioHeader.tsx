@@ -196,7 +196,7 @@ export function StudioHeader({
         )}
       </div>
 
-      {/* Segmented Studio / AI Summary Switcher */}
+      {/* Segmented meeting / AI summary switcher */}
       <nav
         aria-label="Meeting view mode"
         className="flex h-10 items-center rounded-xl border border-[var(--glass-border)] bg-[var(--glass-surface-subtle)] p-1"
@@ -212,7 +212,7 @@ export function StudioHeader({
           )}
         >
           <NotebookPen className="size-3.5" aria-hidden="true" />
-          <span>Studio</span>
+          <span>Meeting</span>
         </Link>
         <Link
           href={synthesisHref(meeting.id)}

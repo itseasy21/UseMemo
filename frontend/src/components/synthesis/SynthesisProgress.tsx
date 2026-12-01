@@ -90,7 +90,7 @@ export function SynthesisProgress({
     if (hostDriven.current) return;
     pushToast(
       "AI Summary verified",
-      `${meeting.summary.groundedClaims}/${meeting.summary.totalClaims} claims grounded with citations`,
+      `${meeting.summary.groundedClaims}/${meeting.summary.totalClaims} claims linked to citations`,
       "success",
     );
   }, [
@@ -151,9 +151,7 @@ export function SynthesisProgress({
           </span>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[14px] font-semibold text-text-primary">
-                On-Device Meeting Intelligence
-              </h2>
+              <h2 className="text-[14px] font-semibold text-text-primary">Local Meeting Summary</h2>
               <Pill tone="accent" icon={<ShieldCheck className="size-3" />}>
                 Citation-verified
               </Pill>

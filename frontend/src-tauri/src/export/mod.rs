@@ -303,7 +303,7 @@ fn render_markdown(input: &ExportMeeting<'_>, images: &[PreparedImage]) -> Strin
                 segment.speaker_label.trim()
             };
             out.push_str(&format!(
-                "**[{}–{}] {}** · {}\n\n{}\n\n",
+                "**[{}-{}] {}** · {}\n\n{}\n\n",
                 format_timestamp(segment.start_ms),
                 format_timestamp(segment.end_ms.max(segment.start_ms)),
                 speaker,
@@ -317,7 +317,7 @@ fn render_markdown(input: &ExportMeeting<'_>, images: &[PreparedImage]) -> Strin
         out.push_str("## Screenshots\n\n");
         for (index, shot) in ordered_shots.iter().enumerate() {
             out.push_str(&format!(
-                "### {}–{}\n\n",
+                "### {}-{}\n\n",
                 format_timestamp(shot.start_ms),
                 format_timestamp(shot.end_ms.max(shot.start_ms))
             ));
@@ -410,7 +410,7 @@ fn evidence_suffix(item: &SynthesisItem) -> String {
         String::new()
     } else {
         format!(
-            " — {}",
+            " - {}",
             refs.iter()
                 .map(|reference| format!("`[{reference}]`"))
                 .collect::<Vec<_>>()
@@ -474,7 +474,7 @@ mod tests {
     fn meeting() -> Meeting {
         Meeting {
             id: "0190f3a1-aaaa-bbbb-cccc-ddddeeeeffff".into(),
-            title: "Design Review — Q4".into(),
+            title: "Design Review - Q4".into(),
             status: "completed".into(),
             created_at: 1_763_097_600_000,
             updated_at: 1_763_097_635_000,
@@ -618,14 +618,14 @@ mod tests {
         );
         let markdown = fs::read_to_string(&outcome.markdown_path).unwrap();
         assert!(markdown.starts_with("---\n"));
-        assert!(markdown.contains("title: \"Design Review — Q4\""));
+        assert!(markdown.contains("title: \"Design Review - Q4\""));
         assert!(markdown.contains(&format!("app: \"{}\"", brand.manifest().product_name)));
         assert!(markdown.contains("participants:\n  - \"Alice\""));
         assert!(
             markdown.contains("| Send the revised deck. | Alice | Not specified | `[T-00:08]` |")
         );
         assert!(markdown.contains("## Transcript"));
-        assert!(markdown.contains("**[00:00–00:08] Alice**"));
+        assert!(markdown.contains("**[00:00-00:08] Alice**"));
         assert!(markdown.contains("## Screenshots"));
         assert_eq!(markdown.matches("](shots/").count(), 4);
         assert!(!markdown.contains(&format!(

@@ -1,5 +1,5 @@
 /**
- * M7.1 — air-gap guard.
+ * M7.1 - air-gap guard.
  *
  * The product promise is simple: inference is local, there is no telemetry,
  * and the only network operation is an explicit, hash-verified model download.
