@@ -130,7 +130,10 @@ export function RightAssistantPanel({
   const [thinking, setThinking] = useState(false);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [scopeToMeeting, setScopeToMeeting] = useState(Boolean(meeting));
+  const [mobileSheet, setMobileSheet] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setScopeToMeeting(Boolean(meeting));
@@ -141,6 +144,29 @@ export function RightAssistantPanel({
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [turns, thinking]);
+
+  useEffect(() => {
+    const mobileQuery = window.matchMedia("(max-width: 767px)");
+    const updateMobileSheet = () => setMobileSheet(mobileQuery.matches);
+
+    updateMobileSheet();
+    mobileQuery.addEventListener("change", updateMobileSheet);
+    return () => mobileQuery.removeEventListener("change", updateMobileSheet);
+  }, []);
+
+  useEffect(() => {
+    if (!rightPanelOpen || !mobileSheet) return;
+
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButtonRef.current?.focus();
+
+    return () => {
+      if (previouslyFocused?.isConnected) {
+        previouslyFocused.focus();
+      }
+    };
+  }, [mobileSheet, rightPanelOpen]);
 
   const suggestedPrompts = useMemo(() => {
     if (meeting && scopeToMeeting) {
@@ -256,6 +282,32 @@ export function RightAssistantPanel({
 
   if (!rightPanelOpen) return null;
 
+  const trapMobileFocus = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (!mobileSheet || event.key !== "Tab") return;
+
+    const panel = panelRef.current;
+    if (!panel) return;
+    const focusable = Array.from(
+      panel.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((element) => element.offsetParent !== null);
+    if (focusable.length === 0) {
+      event.preventDefault();
+      return;
+    }
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   const conversationTitle = meeting && scopeToMeeting ? meeting.title : "All conversations";
 
   return (
@@ -264,10 +316,15 @@ export function RightAssistantPanel({
         type="button"
         aria-label="Close assistant panel"
         onClick={() => setRightPanelOpen(false)}
+        tabIndex={-1}
         className="fixed inset-0 z-30 bg-black/25 backdrop-blur-[2px] md:hidden"
       />
       <aside
+        ref={panelRef}
+        role={mobileSheet ? "dialog" : undefined}
+        aria-modal={mobileSheet ? true : undefined}
         aria-label="AI assistant"
+        onKeyDown={trapMobileFocus}
         className="fixed inset-x-2 bottom-[calc(0.5rem_+_env(safe-area-inset-bottom))] top-[calc(4rem_+_env(safe-area-inset-top))] z-40 flex w-auto shrink-0 flex-col overflow-hidden rounded-[28px] border border-[var(--glass-border)] bg-[linear-gradient(180deg,color-mix(in_oklab,var(--shell-sidebar)_94%,transparent),color-mix(in_oklab,var(--brand-accent-secondary)_7%,var(--shell-sidebar)))] shadow-[0_24px_80px_-34px_color-mix(in_oklab,black_60%,transparent)] md:static md:z-auto md:h-full md:w-[320px] md:rounded-none md:border-y-0 md:border-r-0 md:shadow-[-18px_0_50px_-42px_color-mix(in_oklab,var(--brand-accent-primary)_45%,black)] xl:w-[360px] 2xl:w-[400px]"
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--glass-border)] px-4">
@@ -295,6 +352,7 @@ export function RightAssistantPanel({
               </button>
             )}
             <button
+              ref={closeButtonRef}
               type="button"
               onClick={() => setRightPanelOpen(false)}
               aria-label="Collapse assistant panel"
