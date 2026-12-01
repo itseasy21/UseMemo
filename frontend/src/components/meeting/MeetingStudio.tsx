@@ -22,6 +22,7 @@ import {
 
 import { AudioMeterHeader } from "@/components/meeting/AudioMeterHeader";
 import { NotesEditor } from "@/components/meeting/NotesEditor";
+import { RemoveAudioButton } from "@/components/meeting/RemoveAudioButton";
 import { ScreenshotCard } from "@/components/meeting/ScreenshotCard";
 import { TimelineDock } from "@/components/meeting/TimelineDock";
 import { TranscriptPane } from "@/components/meeting/TranscriptPane";
@@ -843,6 +844,9 @@ export function MeetingStudio({
                     className={cn("size-4", meeting.isStarred && "fill-current")}
                   />
                 </button>
+                {meeting.status !== "recording" && !meeting.isDemo && hasSavedAudio && (
+                  <RemoveAudioButton meeting={meeting} onMutate={onMutate} />
+                )}
               </div>
             </div>
 
