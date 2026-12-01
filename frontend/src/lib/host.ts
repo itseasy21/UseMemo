@@ -144,6 +144,12 @@ export type ActionQueueItemRecord = {
   evidenceRefsJson: string;
 };
 
+export type AudioRemovalOutcomeRecord = {
+  meeting: MeetingRecord;
+  removedFiles: number;
+  removedBytes: number;
+};
+
 export type SynthesisItemPatchInput = {
   content?: string;
   rationale?: string;
@@ -646,6 +652,10 @@ export function listActionQueue() {
 
 export function updateSynthesisItem(itemId: string, patch: SynthesisItemPatchInput) {
   return invokeHost<SynthesisItemRecord>("update_synthesis_item", { itemId, patch });
+}
+
+export function deleteMeetingAudio(meetingId: string) {
+  return invokeHost<AudioRemovalOutcomeRecord>("delete_meeting_audio", { meetingId });
 }
 
 export function synthesisContextPreview(meetingId: string) {
