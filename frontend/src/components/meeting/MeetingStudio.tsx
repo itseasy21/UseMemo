@@ -395,7 +395,9 @@ export function MeetingStudio({
       if (event.code !== "Space" || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (
-        target?.closest("input, textarea, select, [contenteditable='true'], [role='textbox']") ||
+        target?.closest(
+          "input, textarea, select, button, a, [contenteditable='true'], [role='textbox'], [role='button']",
+        ) ||
         target?.isContentEditable
       ) {
         return;
