@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Menu, Mic, PanelRightClose, PanelRightOpen, Search, SunMoon } from "lucide-react";
 
 import { BrandMark } from "@/components/ui/Brand";
+import { useMobileHostPlatform } from "@/hooks/use-mobile-host";
 import { Button } from "@/components/ui/Button";
 import { Kbd } from "@/components/ui/Kbd";
 import { BRAND } from "@/generated/brand";
@@ -23,6 +24,7 @@ export function TopHeaderBar({
 }) {
   const [modKey, setModKey] = useState("⌘");
   const [macOverlay, setMacOverlay] = useState(false);
+  const mobileHost = useMobileHostPlatform();
 
   const mobileNavOpen = useWorkspaceStore((state) => state.mobileNavOpen);
   const openMobileNav = useWorkspaceStore((state) => state.openMobileNav);
@@ -40,9 +42,9 @@ export function TopHeaderBar({
 
   return (
     <header
-      data-tauri-drag-region
+      data-tauri-drag-region={mobileHost ? undefined : ""}
       className={cn(
-        "relative z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-[var(--glass-border)] bg-[color-mix(in_oklab,var(--shell-sidebar)_92%,transparent)] px-4 backdrop-blur-2xl",
+        "relative z-30 flex h-[calc(4rem_+_env(safe-area-inset-top))] shrink-0 items-center justify-between gap-4 pt-[env(safe-area-inset-top)] border-b border-[var(--glass-border)] bg-[color-mix(in_oklab,var(--shell-sidebar)_92%,transparent)] px-4 backdrop-blur-2xl",
         macOverlay && "pl-[86px] sm:pl-[92px]",
       )}
     >
