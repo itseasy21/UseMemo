@@ -1,8 +1,9 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::Utc;
+use memo_mobile_audio::{MicrophonePermission, MobileAudioExt};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Mutex;
@@ -317,6 +318,104 @@ pub struct CaptureTargetsResponse {
 pub struct StartRecordingOutcome {
     pub meeting: Meeting,
     pub system_audio_warning: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MicrophoneProbeOutcome {
+    pub device_name: String,
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub duration_ms: u64,
+    pub rms_dbfs: f32,
+    pub peak_dbfs: f32,
+    pub silent: bool,
+}
+
+/// Open the selected microphone briefly, measure input, and discard every sample.
+/// The probe writes nothing to the vault; it only proves that the device can
+/// deliver non-silent audio before the user's first real recording.
+#[tauri::command]
+pub async fn probe_microphone(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    microphone_device: Option<String>,
+) -> AppResult<MicrophoneProbeOutcome> {
+    if state.recording.lock().await.is_some() {
+        return Err(AppError::Capture(
+            "stop the active recording before testing the microphone".into(),
+        ));
+    }
+
+    let permission = app
+        .mobile_audio()
+        .microphone_permission()
+        .map_err(|error| AppError::Capture(error.to_string()))?;
+    if permission != MicrophonePermission::Granted {
+        return Err(AppError::Capture(
+            "allow microphone access before testing the microphone".into(),
+        ));
+    }
+
+    let session = app
+        .mobile_audio()
+        .configure_audio_session()
+        .map_err(|error| AppError::Capture(error.to_string()))?;
+    if !session.configured {
+        return Err(AppError::Capture(
+            "could not prepare the device audio session for microphone testing".into(),
+        ));
+    }
+
+    let result = tokio::task::spawn_blocking(move || {
+        let capture =
+            memo_audio_capture::microphone::MicrophoneCapture::start(microphone_device.as_deref())
+                .map_err(|error| AppError::Capture(error.to_string()))?;
+        let info = capture.info().clone();
+        let started = Instant::now();
+        let deadline = started + Duration::from_millis(3_000);
+        let mut samples = 0usize;
+        let mut sum_squares = 0f64;
+        let mut peak = 0f32;
+
+        while Instant::now() < deadline {
+            if let Some(block) = capture.recv_timeout(Duration::from_millis(120)) {
+                for sample in block {
+                    if sample.is_finite() {
+                        samples += 1;
+                        sum_squares += f64::from(sample * sample);
+                        peak = peak.max(sample.abs());
+                    }
+                }
+            }
+            if let Some(error) = capture.last_error() {
+                return Err(AppError::Capture(format!(
+                    "microphone stream failed: {error}"
+                )));
+            }
+        }
+
+        if samples == 0 {
+            return Err(AppError::Capture(
+                "the microphone opened but delivered no audio frames".into(),
+            ));
+        }
+        let rms = (sum_squares / samples as f64).sqrt() as f32;
+        let rms_dbfs = memo_audio_capture::level::amplitude_to_dbfs(rms);
+        let peak_dbfs = memo_audio_capture::level::amplitude_to_dbfs(peak);
+        Ok(MicrophoneProbeOutcome {
+            device_name: info.device_name,
+            sample_rate: info.sample_rate,
+            channels: info.channels,
+            duration_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
+            rms_dbfs,
+            peak_dbfs,
+            silent: peak_dbfs < -50.0,
+        })
+    })
+    .await;
+    let _ = app.mobile_audio().deactivate_audio_session();
+    result.map_err(|error| AppError::Capture(format!("microphone probe panicked: {error}")))?
 }
 
 #[tauri::command]

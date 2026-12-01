@@ -442,6 +442,23 @@ export function setScreenshotInterval(meetingId: string, intervalSec: number) {
   return invokeHost<void>("set_screenshot_interval", { meetingId, intervalSec });
 }
 
+export type MicrophoneProbeOutcomeRecord = {
+  deviceName: string;
+  sampleRate: number;
+  channels: number;
+  durationMs: number;
+  rmsDbfs: number;
+  peakDbfs: number;
+  silent: boolean;
+};
+
+/** Measure the microphone for three seconds without writing audio to disk. */
+export function probeMicrophone(microphoneDevice?: string | null) {
+  return invokeHost<MicrophoneProbeOutcomeRecord>("probe_microphone", {
+    microphoneDevice: microphoneDevice ?? null,
+  });
+}
+
 export function listCaptureTargets() {
   return invokeCommand<CaptureTargetsResponseRecord>("list_capture_targets");
 }
