@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
+use memo_mobile_audio::MobileAudioExt;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Mutex;
@@ -336,6 +337,7 @@ pub struct MicrophoneProbeOutcome {
 /// deliver non-silent audio before the user's first real recording.
 #[tauri::command]
 pub async fn probe_microphone(
+    app: AppHandle,
     state: State<'_, AppState>,
     microphone_device: Option<String>,
 ) -> AppResult<MicrophoneProbeOutcome> {
@@ -345,7 +347,17 @@ pub async fn probe_microphone(
         ));
     }
 
-    tokio::task::spawn_blocking(move || {
+    let session = app
+        .mobile_audio()
+        .configure_audio_session()
+        .map_err(|error| AppError::Capture(error.to_string()))?;
+    if !session.configured {
+        return Err(AppError::Capture(
+            "could not prepare the device audio session for microphone testing".into(),
+        ));
+    }
+
+    let result = tokio::task::spawn_blocking(move || {
         let capture =
             memo_audio_capture::microphone::MicrophoneCapture::start(microphone_device.as_deref())
                 .map_err(|error| AppError::Capture(error.to_string()))?;
@@ -391,8 +403,9 @@ pub async fn probe_microphone(
             silent: peak_dbfs < -50.0,
         })
     })
-    .await
-    .map_err(|error| AppError::Capture(format!("microphone probe panicked: {error}")))?
+    .await;
+    let _ = app.mobile_audio().deactivate_audio_session();
+    result.map_err(|error| AppError::Capture(format!("microphone probe panicked: {error}")))?
 }
 
 #[tauri::command]
