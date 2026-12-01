@@ -50,6 +50,7 @@ pub struct ModelFileVerification {
 pub struct ModelVerificationReport {
     pub artifact_id: String,
     pub valid: bool,
+    pub removed_bytes: u64,
     pub files: Vec<ModelFileVerification>,
 }
 
@@ -153,9 +154,27 @@ pub async fn verify_model(
     let valid = files
         .iter()
         .all(|file| file.status == ModelFileVerificationStatus::Valid);
+    let mut removed_bytes = 0u64;
+    if !valid {
+        for file in &artifact.files {
+            let verification = files
+                .iter()
+                .find(|entry| entry.filename == file.filename)
+                .expect("every artifact file is verified");
+            if verification.status == ModelFileVerificationStatus::Valid {
+                continue;
+            }
+            let path = artifact.local_path(&state.paths.models_dir, &file.filename);
+            if path.is_file() {
+                removed_bytes = removed_bytes.saturating_add(verification.actual_bytes);
+                std::fs::remove_file(path)?;
+            }
+        }
+    }
     Ok(ModelVerificationReport {
         artifact_id,
         valid,
+        removed_bytes,
         files,
     })
 }

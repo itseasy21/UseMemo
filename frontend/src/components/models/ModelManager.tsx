@@ -506,16 +506,10 @@ export function ModelManager() {
         const detail = invalid
           .map((file) => `${file.filename}: ${file.status.replaceAll("_", " ")}`)
           .join(", ");
-        setCatalog((curr) =>
-          curr.map((model) =>
-            model.id === item.id
-              ? { ...model, status: "available", progress: 0, installedBytes: 0 }
-              : model,
-          ),
-        );
+        await refreshHub();
         pushToast(
           `${item.name} needs repair`,
-          `${detail || "Local files did not pass verification"}. Download it again to replace the damaged data.`,
+          `${detail || "Local files did not pass verification"}. Damaged files were removed; download again to replace them.`,
           "danger",
         );
       }

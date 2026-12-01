@@ -236,6 +236,7 @@ export type ModelFileVerificationRecord = {
 export type ModelVerificationReportRecord = {
   artifactId: string;
   valid: boolean;
+  removedBytes: number;
   files: ModelFileVerificationRecord[];
 };
 
