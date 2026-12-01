@@ -42,13 +42,13 @@ node scripts/patch-android-gradle-repos.mjs frontend/src-tauri/gen/android
 export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.daemon=false"
 
 if ! command -v pnpm >/dev/null 2>&1; then
-  memo_pnpm_shim_dir="${TMPDIR:-/tmp}/usememo-android-build-bin"
-  mkdir -p "$memo_pnpm_shim_dir"
+  memo_pnpm_shim_dir=$(mktemp -d "${TMPDIR:-/tmp}/usememo-android-build-bin.XXXXXX")
+  chmod 700 "$memo_pnpm_shim_dir"
   cat >"$memo_pnpm_shim_dir/pnpm" <<'SHIM'
 #!/usr/bin/env bash
 exec npm exec --yes pnpm@12.11.2 -- "$@"
 SHIM
-  chmod +x "$memo_pnpm_shim_dir/pnpm"
+  chmod 700 "$memo_pnpm_shim_dir/pnpm"
   export PATH="$memo_pnpm_shim_dir:$PATH"
 fi
 
