@@ -282,8 +282,15 @@ export function RightAssistantPanel({
 
   if (!rightPanelOpen) return null;
 
-  const trapMobileFocus = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (!mobileSheet || event.key !== "Tab") return;
+  const handleMobileSheetKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (!mobileSheet) return;
+
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setRightPanelOpen(false);
+      return;
+    }
+    if (event.key !== "Tab") return;
 
     const panel = panelRef.current;
     if (!panel) return;
@@ -324,7 +331,7 @@ export function RightAssistantPanel({
         role={mobileSheet ? "dialog" : undefined}
         aria-modal={mobileSheet ? true : undefined}
         aria-label="AI assistant"
-        onKeyDown={trapMobileFocus}
+        onKeyDown={handleMobileSheetKeyDown}
         className="fixed inset-x-2 bottom-[calc(0.5rem_+_env(safe-area-inset-bottom))] top-[calc(4rem_+_env(safe-area-inset-top))] z-40 flex w-auto shrink-0 flex-col overflow-hidden rounded-[28px] border border-[var(--glass-border)] bg-[linear-gradient(180deg,color-mix(in_oklab,var(--shell-sidebar)_94%,transparent),color-mix(in_oklab,var(--brand-accent-secondary)_7%,var(--shell-sidebar)))] shadow-[0_24px_80px_-34px_color-mix(in_oklab,black_60%,transparent)] md:static md:z-auto md:h-full md:w-[320px] md:rounded-none md:border-y-0 md:border-r-0 md:shadow-[-18px_0_50px_-42px_color-mix(in_oklab,var(--brand-accent-primary)_45%,black)] xl:w-[360px] 2xl:w-[400px]"
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--glass-border)] px-4">
