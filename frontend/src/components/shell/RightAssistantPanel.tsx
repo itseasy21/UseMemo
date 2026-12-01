@@ -191,7 +191,10 @@ export function RightAssistantPanel({
   }, [meeting, scopeToMeeting]);
 
   const runPrompt = useCallback(
-    async (rawText: string, options?: { scopeOverride?: "vault" | "meeting" }) => {
+    async (
+      rawText: string,
+      options?: { scopeOverride?: "vault" | "meeting"; preserveInput?: boolean },
+    ) => {
       const trimmed = rawText.trim();
       if (!trimmed || thinking) return;
 
@@ -204,7 +207,7 @@ export function RightAssistantPanel({
       activeStreamRef.current = streamId;
       setStreamText("");
       setTurns((current) => [...current, userTurn]);
-      setInput("");
+      if (!options?.preserveInput) setInput("");
       setThinking(true);
 
       const meetingScoped = Boolean(
@@ -296,14 +299,15 @@ export function RightAssistantPanel({
   );
 
   useEffect(() => {
-    if (!aiPromptRequest || handledPromptNonceRef.current === aiPromptRequest.nonce) return;
+    if (!aiPromptRequest || thinking || handledPromptNonceRef.current === aiPromptRequest.nonce) {
+      return;
+    }
     handledPromptNonceRef.current = aiPromptRequest.nonce;
     const promptScope = aiPromptRequest.scope;
-    if (promptScope) setScopeToMeeting(promptScope === "meeting");
     clearAiPromptRequest();
-    void runPrompt(aiPromptRequest.text, { scopeOverride: promptScope });
+    void runPrompt(aiPromptRequest.text, { scopeOverride: promptScope, preserveInput: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aiPromptRequest?.nonce]);
+  }, [aiPromptRequest?.nonce, thinking]);
 
   if (!rightPanelOpen) return null;
 
