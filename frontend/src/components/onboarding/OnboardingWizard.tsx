@@ -24,6 +24,7 @@ import { formatBytes } from "@/lib/format";
 import {
   downloadModel,
   getAudioCapabilities,
+  listCaptureTargets,
   listMeetings,
   listModels,
   microphonePermission,
@@ -31,6 +32,7 @@ import {
   requestMicrophonePermission,
   requestSystemAudioAccess,
   type AudioCapabilitiesRecord,
+  type CaptureTargetsResponseRecord,
   type MicrophoneProbeOutcomeRecord,
   type ModelArtifactRecord,
   type ModelHubResponse,
@@ -129,9 +131,11 @@ export function OnboardingWizard() {
   const setSelectedAsrModel = useWorkspaceStore((state) => state.setSelectedAsrModel);
   const setSelectedModel = useWorkspaceStore((state) => state.setSelectedModel);
   const selectedMicrophone = useWorkspaceStore((state) => state.selectedMicrophone);
+  const setSelectedMicrophone = useWorkspaceStore((state) => state.setSelectedMicrophone);
 
   const [step, setStep] = useState(0);
   const [capabilities, setCapabilities] = useState<AudioCapabilitiesRecord | null>(null);
+  const [targets, setTargets] = useState<CaptureTargetsResponseRecord | null>(null);
   const [micState, setMicState] = useState<
     "unknown" | "granted" | "denied" | "prompt" | "unsupported"
   >("unknown");
@@ -145,14 +149,16 @@ export function OnboardingWizard() {
 
   const refresh = useCallback(async () => {
     if (!isTauri()) return;
-    const [caps, models, mic] = await Promise.all([
+    const [caps, models, mic, captureTargets] = await Promise.all([
       getAudioCapabilities(),
       listModels(),
       microphonePermission(),
+      listCaptureTargets(),
     ]);
     if (caps) setCapabilities(caps);
     if (models) setHub(models);
     if (mic) setMicState(mic);
+    if (captureTargets) setTargets(captureTargets);
   }, []);
 
   useEffect(() => {
@@ -492,11 +498,29 @@ export function OnboardingWizard() {
       {isTauri() && (
         <div className="rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-surface-subtle)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <h3 className="text-sm font-semibold text-text-primary">Microphone signal</h3>
               <p className="mt-1 text-xs leading-5 text-text-muted">
                 Speak normally for three seconds. The test discards every sample.
               </p>
+              <select
+                aria-label="Microphone input device"
+                value={selectedMicrophone}
+                onChange={(event) => {
+                  setSelectedMicrophone(event.target.value);
+                  setMicProbe(null);
+                }}
+                className="glass-input mt-2 h-8 w-full max-w-sm px-2.5 text-xs text-text-primary outline-none focus:border-accent-primary/50"
+              >
+                <option value="">System default microphone</option>
+                {targets?.microphones
+                  .filter((mic) => mic.id !== "default")
+                  .map((mic) => (
+                    <option key={mic.id} value={mic.id}>
+                      {mic.label}
+                    </option>
+                  ))}
+              </select>
             </div>
             <Button
               size="sm"
