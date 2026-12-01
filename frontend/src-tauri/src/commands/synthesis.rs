@@ -345,7 +345,7 @@ fn build_extractive_fallback(
 }
 
 async fn build_llm_assisted_fallback(
-    brand: &Brand,
+    _brand: &Brand,
     engine: &dyn SynthesisEngine,
     meeting_title: &str,
     context_text: &str,
