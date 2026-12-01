@@ -38,6 +38,7 @@ import { meetingActionOwner, type ActionItem, type Decision, type Meeting } from
 import { formatDuration, formatTimestamp, pluralize } from "@/lib/format";
 import {
   captureScreenshot,
+  exportMeeting,
   setMeetingStarred,
   synthesizeMeeting,
   transcribeMeeting,
@@ -340,6 +341,7 @@ export function MeetingStudio({
   const [exportOpen, setExportOpen] = useState(false);
   const [exportKinds, setExportKinds] = useState<string[]>(["summary", "transcript"]);
   const [exportFormat, setExportFormat] = useState<"md" | "txt">("md");
+  const [savingBundle, setSavingBundle] = useState(false);
 
   useEffect(() => {
     setTitleDraft(meeting.title);
@@ -552,6 +554,41 @@ export function MeetingStudio({
       }
     }
     pushToast("Export started", "Your selected files are downloading.", "success");
+  };
+
+  const saveVaultBundle = async () => {
+    if (!isTauri() || meeting.isDemo) {
+      pushToast(
+        "Vault bundle export",
+        "Full bundle export is available for meetings saved on this device.",
+        "accent",
+      );
+      return;
+    }
+    if (meeting.status === "recording") {
+      pushToast(
+        "Recording still active",
+        "Stop the recording before exporting its bundle.",
+        "accent",
+      );
+      return;
+    }
+    setSavingBundle(true);
+    try {
+      const outcome = await exportMeeting(meeting.id);
+      if (outcome) {
+        setExportOpen(false);
+        pushToast(
+          "Vault bundle exported",
+          `${outcome.folder} · Markdown and HTML with ${outcome.copiedImages} ${pluralize(outcome.copiedImages, "slide asset")}`,
+          "success",
+        );
+      }
+    } catch (error) {
+      pushToast("Could not export vault bundle", formatHostError(error), "danger");
+    } finally {
+      setSavingBundle(false);
+    }
   };
 
   const handleCopySummary = async () => {
@@ -956,6 +993,20 @@ export function MeetingStudio({
                       <Button variant="primary" size="xs" onClick={downloadExport}>
                         Download
                       </Button>
+                    </div>
+                    <div className="mt-3 border-t border-[var(--glass-border)] pt-3">
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        className="w-full"
+                        disabled={savingBundle}
+                        onClick={() => void saveVaultBundle()}
+                      >
+                        {savingBundle ? "Saving bundle…" : "Save vault bundle"}
+                      </Button>
+                      <p className="mt-1.5 px-1 text-[11px] leading-4 text-text-muted">
+                        Markdown and HTML with notes, transcript, slides, and OCR.
+                      </p>
                     </div>
                   </div>
                 )}
