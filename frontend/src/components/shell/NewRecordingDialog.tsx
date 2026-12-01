@@ -613,9 +613,11 @@ export function NewRecordingDialog() {
                   disabled={starting}
                 >
                   {starting ? "Starting…" : "Start Recording"}
-                  <Kbd className="ml-1 border-bg-primary/25 bg-bg-primary/15 text-bg-primary">
-                    {modKey}N
-                  </Kbd>
+                  {!mobileHost && (
+                    <Kbd className="ml-1 border-bg-primary/25 bg-bg-primary/15 text-bg-primary">
+                      {modKey}N
+                    </Kbd>
+                  )}
                 </Button>
               </>
             )}

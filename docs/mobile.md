@@ -16,7 +16,9 @@ separates what is implemented from what has actually been compiled and run.
 - **Verified here:** `cargo check -p use-memo --target aarch64-linux-android` and
   `scripts/build-android-debug.sh` with the default ASR feature enabled. transcribe.cpp now
   cross-compiles and links into the arm64 Android debug APK, so the old `whisper-rs-sys`
-  host-BLAS blocker no longer applies.
+  host-BLAS blocker no longer applies. An x86_64 API 36 emulator run also verified the
+  safe-area-aware phone shell, collapsed-by-default assistant sheet, header controls, and
+  recording dialog.
 - **Not verified here:** iOS native compilation/runtime, a physical Android device, audible
   microphone input (the emulator input was near-silence), Bluetooth/interruption/background
   recording, and on-device LLM summaries/chat in Android or iOS builds. Mobile synthesis
@@ -54,6 +56,9 @@ leave an empty take in the vault.
   `XDG_CACHE_HOME` from Tauri's app directories before storage initializes.
 - Android capture is microphone-only. System-audio loopback and automatic screenshots
   return typed not-implemented errors; the take continues without them.
+- The phone shell uses `viewport-fit=cover` plus safe-area padding so Android edge-to-edge
+  status bars do not cover the header. Desktop window drag regions are disabled on mobile
+  because Android and iOS do not use window dragging.
 - `deactivate_audio_session` abandons the focus request.
 
 ### iOS

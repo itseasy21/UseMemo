@@ -27,6 +27,7 @@ export function AppShell({
 }) {
   const mobileNavOpen = useWorkspaceStore((state) => state.mobileNavOpen);
   const closeMobileNav = useWorkspaceStore((state) => state.closeMobileNav);
+  const setRightPanelOpen = useWorkspaceStore((state) => state.setRightPanelOpen);
 
   const drawerId = useId();
   const drawerRef = useRef<HTMLDialogElement>(null);
@@ -42,6 +43,19 @@ export function AppShell({
     }
     scroller.scrollTo({ left: scroller.offsetWidth, behavior: "auto" });
   }, [closeMobileNav]);
+
+  useEffect(() => {
+    const desktopQuery = window.matchMedia("(min-width: 768px)");
+    const collapseForMobile = () => {
+      if (!desktopQuery.matches) {
+        setRightPanelOpen(false);
+      }
+    };
+
+    collapseForMobile();
+    desktopQuery.addEventListener("change", collapseForMobile);
+    return () => desktopQuery.removeEventListener("change", collapseForMobile);
+  }, [setRightPanelOpen]);
 
   useEffect(() => {
     const dialog = drawerRef.current;
@@ -118,7 +132,7 @@ export function AppShell({
   }, [closeMobileNav, mobileNavOpen, slideOutDrawer]);
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-transparent">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-transparent pb-[env(safe-area-inset-bottom)]">
       <TopHeaderBar meeting={meeting} drawerId={drawerId} showRightToggle={rightMode !== "none"} />
 
       {/* Native top-layer scroll-snap drawer for mobile viewports */}
