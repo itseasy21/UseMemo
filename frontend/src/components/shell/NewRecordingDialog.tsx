@@ -583,7 +583,7 @@ export function NewRecordingDialog() {
                       trailing={<ArrowRight className="size-3.5" />}
                       onClick={openInLiveStudio}
                     >
-                      Open Studio
+                      Open meeting
                     </Button>
                   </>
                 )}

@@ -81,8 +81,8 @@ pub fn block_ranges(total: usize, per_block: usize) -> Vec<(usize, usize)> {
 
 /// Pause-aware VAD sample ranges near `max_block_samples` (typically 480,000 = 30s).
 ///
-/// Instead of slicing blindly at exact 30.000s boundaries—which frequently cuts
-/// spoken words mid-syllable—this scans the trailing 20% of each candidate block
+/// Instead of slicing blindly at exact 30.000s boundaries-which frequently cuts
+/// spoken words mid-syllable-this scans the trailing 20% of each candidate block
 /// in 100 ms (`1,600` sample) energy frames and splits at the lowest-RMS pause
 /// boundary. Every sample in `0..samples_16k.len()` is covered once without gaps.
 pub fn vad_block_ranges(samples_16k: &[f32], max_block_samples: usize) -> Vec<(usize, usize)> {

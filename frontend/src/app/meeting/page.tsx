@@ -17,7 +17,7 @@ function MeetingStudioQueryView() {
 
   useEffect(() => {
     if (meeting?.title) {
-      document.title = `${meeting.title} · Studio · ${BRAND.productName}`;
+      document.title = `${meeting.title} · Meeting · ${BRAND.productName}`;
     }
   }, [meeting?.title]);
 
@@ -25,7 +25,7 @@ function MeetingStudioQueryView() {
     return (
       <main className="flex h-dvh w-full flex-col items-center justify-center gap-3 bg-bg-primary px-6 text-center">
         <Loader2 className="size-6 animate-spin text-accent-primary" aria-hidden="true" />
-        <p className="text-sm font-medium text-text-primary">Opening local meeting studio…</p>
+        <p className="text-sm font-medium text-text-primary">Opening meeting…</p>
         <p className="text-xs text-text-muted">Reading notes, audio, and slides from SQLite.</p>
       </main>
     );

@@ -15,7 +15,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  return { title: `${getMeeting(id).title} · Studio` };
+  return { title: `${getMeeting(id).title} · Meeting` };
 }
 
 export default async function MeetingStudioPage({ params }: { params: Promise<{ id: string }> }) {

@@ -226,6 +226,35 @@ test("meeting adapter resolves T-MM:SS#N, N-L#, S-MM:SS citations and custom SOA
   assert.equal(fullMeeting.participants.length, 2);
 });
 
+test("product copy avoids long dashes and generic AI marketing language", () => {
+  const repoRoot = path.resolve(FRONTEND_ROOT, "..");
+  const roots = [
+    path.join(FRONTEND_ROOT, "src"),
+    path.join(repoRoot, "website", "index.html"),
+    path.join(repoRoot, "README.md"),
+  ];
+  const files: string[] = [];
+  const visit = (target: string) => {
+    const stat = fs.statSync(target);
+    if (stat.isDirectory()) {
+      if (target.endsWith("__tests__")) return;
+      for (const child of fs.readdirSync(target)) visit(path.join(target, child));
+    } else if (/\.(ts|tsx|html|md)$/.test(target)) {
+      files.push(target);
+    }
+  };
+  roots.forEach(visit);
+
+  const longDash = /[—–]/;
+  const slop =
+    /remember everything|ready in minutes|without friction|cloud lock-in|meeting intelligence|transcript-grounded|seamless|effortless|supercharge|reimagine/i;
+  for (const file of files) {
+    const copy = fs.readFileSync(file, "utf8");
+    assert.ok(!longDash.test(copy), `long dash in product copy: ${file}`);
+    assert.ok(!slop.test(copy), `generic AI marketing copy in: ${file}`);
+  }
+});
+
 test("HostError preserves structured command failure messages", () => {
   const err = new HostError("synthesize_meeting", "no on-device synthesis model is installed");
   assert.equal(err.command, "synthesize_meeting");

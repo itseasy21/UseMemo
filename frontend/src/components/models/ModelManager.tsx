@@ -83,8 +83,7 @@ const FRIENDLY_NAMES: Record<
   "qwen3.5-4b": {
     title: "Qwen 3.5 4B",
     subtitle: "Lightweight summaries and chat",
-    summary:
-      "Fast local LLM for grounded summaries, action items, and conversational transcript Q&A.",
+    summary: "Fast local LLM for transcript-based summaries, action items, and conversational Q&A.",
     badge: "Lightweight",
   },
   "gemma-4-e4b-it": {
@@ -603,7 +602,7 @@ export function ModelManager() {
           </div>
         </section>
 
-        {/* Section 2: Meeting Intelligence */}
+        {/* Section 2: Meeting summary */}
         <section aria-labelledby="synthesis-models-heading" className="mt-8">
           <div className="mb-3.5 flex items-center justify-between">
             <div>

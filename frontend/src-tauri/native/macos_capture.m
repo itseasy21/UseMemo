@@ -97,7 +97,7 @@ int32_t memo_macos_list_capture_targets(char **out_json, char **out_error) {
                 NSString *ownerName = win[(id)kCGWindowOwnerName] ?: @"Application";
                 NSString *winTitle = win[(id)kCGWindowName] ?: @"";
                 NSString *displayTitle = winTitle.length > 0
-                    ? [NSString stringWithFormat:@"%@ — %@", ownerName, winTitle]
+                    ? [NSString stringWithFormat:@"%@ - %@", ownerName, winTitle]
                     : ownerName;
 
                 [items addObject:@{

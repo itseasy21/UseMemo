@@ -156,7 +156,7 @@ function exportDemoVaultMarkdown() {
       const owner = meetingActionOwner(meeting, action)?.name ?? "Unassigned";
       const deadline = action.deadline ?? "Not specified";
       lines.push(
-        `- [${action.done ? "x" : " "}] ${action.task} — owner: ${owner} — due: ${deadline}`,
+        `- [${action.done ? "x" : " "}] ${action.task} - owner: ${owner} - due: ${deadline}`,
       );
     });
     lines.push("", "---", "");

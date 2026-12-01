@@ -138,7 +138,7 @@ mod tests {
     #[test]
     fn sanitizes_titles() {
         assert_eq!(
-            sanitize_filename("Design Review — Q4!", "memo"),
+            sanitize_filename("Design Review - Q4!", "memo"),
             "design-review-q4"
         );
         assert_eq!(sanitize_filename("  ...  ", "memo"), "memo");

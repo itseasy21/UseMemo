@@ -355,8 +355,8 @@ export function LocalRecordings() {
               No conversations in this view
             </h2>
             <p className="mt-1.5 max-w-[400px] text-xs leading-5 text-text-muted">
-              Record a meeting or voice note to get automatic transcripts, slide captures, and
-              grounded AI summaries.
+              Record a meeting or voice note to get automatic transcripts, slide captures, and AI
+              summaries linked to the transcript.
             </p>
             <Button
               variant="primary"

@@ -317,7 +317,7 @@ mod tests {
             height: 1,
             dhash: "0".into(),
             capture_trigger: "interval".into(),
-            ocr_extracted_text: Some("Billing Architecture v2 — PostgreSQL + Redis".into()),
+            ocr_extracted_text: Some("Billing Architecture v2 - PostgreSQL + Redis".into()),
         }];
         EvidenceIndex::from_records(&notes, &transcript, &screenshots, &[])
     }

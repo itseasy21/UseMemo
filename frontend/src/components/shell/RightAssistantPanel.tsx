@@ -55,7 +55,7 @@ function demoMeetingReply(
     const lines = meeting.actions.map((action) => {
       const owner = meetingActionOwner(meeting, action)?.name || action.ownerLabel || "Unassigned";
       const due = action.deadline ? `, due ${action.deadline}` : "";
-      return `• ${action.task} — ${owner}${due}`;
+      return `• ${action.task}: ${owner}${due}`;
     });
     return {
       text: lines.length

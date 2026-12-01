@@ -1,5 +1,5 @@
 /**
- * M8.14 — offline release packaging.
+ * M8.14 - offline release packaging.
  *
  * Turns the Tauri bundle output into a self-describing release directory:
  * normalized installer names, SHA-256 checksums, and a manifest that records

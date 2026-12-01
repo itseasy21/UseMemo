@@ -308,7 +308,7 @@ export function adaptSynthesisRecords(
 
   const headline =
     paragraphs[0]?.text.split(/(?<=[.!?])\s+/)[0] ||
-    (totalClaims > 0 ? `${meetingTitle} — Grounded Synthesis` : "No synthesis generated yet");
+    (totalClaims > 0 ? `${meetingTitle}: Meeting Summary` : "No synthesis generated yet");
 
   const keyPoints = [
     ...decisions.slice(0, 2).map((d) => d.text),

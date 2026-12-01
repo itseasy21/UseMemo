@@ -792,7 +792,7 @@ pub async fn ask_assistant(
                 grounded_context
             };
             let req = SynthesisRequest {
-                system: "You are UseMemo, a concise local meeting copilot. Have a natural ChatGPT-style conversation. Answer the latest user message directly using only the supplied meeting transcript, notes, and slide OCR. Use the prior conversation for follow-up references such as 'it', 'that', or 'what about them'. Do not merely repeat the summary or emit raw bullet-point extraction unless the user asks for bullets. If the meeting does not contain the answer, say that plainly. Cite exact timestamps inline like [00:12] when they help the user verify the answer.".into(),
+                system: "You are UseMemo, a concise local meeting copilot. Have a natural ChatGPT-style conversation. Answer the latest user message directly using only the supplied meeting transcript, notes, and slide OCR. Use the prior conversation for follow-up references such as 'it', 'that', or 'what about them'. Do not merely repeat the summary or emit raw bullet-point extraction unless the user asks for bullets. Use plain, direct language and do not use em dashes, en dashes, or marketing language. If the meeting does not contain the answer, say that plainly. Cite exact timestamps inline like [00:12] when they help the user verify the answer.".into(),
                 user: format!(
                     "Meeting: {}\n\n{}\n\n=== CONVERSATION SO FAR ===\n{}\n\nLatest user message: {}\n\nWrite the assistant's next reply:",
                     meeting.title, grounded_context, prior_turns, trimmed_q
@@ -980,7 +980,7 @@ pub async fn ask_assistant(
                 let owner = item.owner.as_deref().unwrap_or("Unassigned");
                 let deadline = item.deadline.as_deref().unwrap_or("Not specified");
                 lines.push(format!(
-                    "• {} — {} ({}; due {})",
+                    "• {} - {} ({}; due {})",
                     item.content, owner, meeting.title, deadline
                 ));
                 citations.push(AssistantCitation {

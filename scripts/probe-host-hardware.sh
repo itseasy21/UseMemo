@@ -71,7 +71,7 @@ if awk -v gb="$RAM_GB" 'BEGIN { exit !(gb >= 16) }'; then
   TIER_REASON=">= 16 GB RAM"
 elif awk -v gb="$RAM_GB" 'BEGIN { exit !(gb >= 8) }'; then
   TIER="mid"
-  TIER_REASON="8–15.9 GB RAM"
+  TIER_REASON="8-15.9 GB RAM"
 fi
 
 ASR_REPO="ggerganov/whisper.cpp"
@@ -225,7 +225,7 @@ if [[ "$OUT" != "/dev/stdout" ]]; then
   cat <<SUMMARY
 Host probe written to ${OUT}
   OS:        ${OS_NAME} ${OS_VERSION} (${ARCH})
-  CPU:       ${CPU_MODEL} — ${CPU_CORES} cores
+  CPU:       ${CPU_MODEL} - ${CPU_CORES} cores
   RAM:       ${RAM_GB} GB → tier: ${TIER} (${TIER_REASON})
   GPU:       ${GPU_MODEL} (Metal: ${METAL}, Vulkan: ${VULKAN})
   Audio:     ${AUDIO_BACKENDS}
