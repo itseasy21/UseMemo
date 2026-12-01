@@ -59,7 +59,7 @@ export function FollowUpQueue() {
   const completedCount = (items?.length ?? 0) - openCount;
   const visibleItems = useMemo(() => {
     const rows = items ?? [];
-    return (showCompleted ? rows : rows.filter((item) => !item.isCompleted)).slice(0, 8);
+    return showCompleted ? rows : rows.filter((item) => !item.isCompleted);
   }, [items, showCompleted]);
 
   const toggleItem = async (item: ActionQueueItemRecord) => {
@@ -119,7 +119,7 @@ export function FollowUpQueue() {
         )}
       </header>
 
-      <div className="divide-y divide-[var(--glass-border)]">
+      <div className="max-h-[26rem] divide-y divide-[var(--glass-border)] overflow-y-auto">
         {visibleItems.map((item) => {
           const updating = Boolean(updatingIds[item.id]);
           return (
