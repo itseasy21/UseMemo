@@ -33,6 +33,7 @@ import {
   getBrandConfig,
   listModels,
   setAccelerationMode,
+  verifyModel,
   type HardwareProfileRecord,
   type ModelFileRecord,
 } from "@/lib/host";
@@ -143,18 +144,22 @@ function GlassModelCard({
   model,
   selected,
   busyDelete,
+  busyVerify,
   onDownload,
   onCancel,
   onDelete,
   onPrefer,
+  onVerify,
 }: {
   model: CatalogItem;
   selected: boolean;
   busyDelete: boolean;
+  busyVerify: boolean;
   onDownload: () => void;
   onCancel: () => void;
   onDelete: () => void;
   onPrefer: () => void;
+  onVerify: () => void;
 }) {
   const Icon = model.isSynthesis ? Sparkles : AudioLines;
   const size = totalBytes(model.files);
@@ -277,6 +282,23 @@ function GlassModelCard({
             </Button>
           )}
           {isInstalled && (
+            <Button
+              variant="ghost"
+              size="sm"
+              leading={
+                busyVerify ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <ShieldCheck className="size-3.5" />
+                )
+              }
+              disabled={busyVerify}
+              onClick={onVerify}
+            >
+              Verify
+            </Button>
+          )}
+          {isInstalled && (
             <button
               type="button"
               onClick={onDelete}
@@ -331,6 +353,8 @@ export function ModelManager() {
     `~/Library/Application Support/${BRAND.storageDirName}/models/`,
   );
   const [deletingIds, setDeletingIds] = useState<Record<string, boolean>>({});
+  const [verifyingIds, setVerifyingIds] = useState<Record<string, boolean>>({});
+  const [availableBytes, setAvailableBytes] = useState<number | null>(null);
   const [exportingDiag, setExportingDiag] = useState(false);
   const inFlightDownloads = useRef<Set<string>>(new Set());
 
@@ -343,6 +367,7 @@ export function ModelManager() {
     if (!hub) return;
     setHardware(hub.hardware);
     setAccelerationModeState(hub.accelerationMode);
+    setAvailableBytes(hub.availableBytes);
     setCatalog((prev) => {
       const prevMap = new Map(prev.map((item) => [item.id, item]));
       return hub.models.map((entry) => {
@@ -457,6 +482,47 @@ export function ModelManager() {
       pushToast(`Paused ${item.name}`, "Partial download kept to resume later.", "default");
     } catch (error) {
       pushToast(`Could not cancel ${item.name}`, formatHostError(error), "danger");
+    }
+  };
+
+  const handleVerify = async (item: CatalogItem) => {
+    if (verifyingIds[item.id]) return;
+    if (!native) {
+      pushToast(`${item.name} verified`, "Preview model integrity is intact.", "success");
+      return;
+    }
+
+    setVerifyingIds((curr) => ({ ...curr, [item.id]: true }));
+    try {
+      const report = await verifyModel(item.id);
+      if (report?.valid) {
+        pushToast(
+          `${item.name} verified`,
+          "Every local file matches its pinned SHA-256 checksum.",
+          "success",
+        );
+      } else {
+        const invalid = (report?.files ?? []).filter((file) => file.status !== "valid");
+        const detail = invalid
+          .map((file) => `${file.filename}: ${file.status.replaceAll("_", " ")}`)
+          .join(", ");
+        setCatalog((curr) =>
+          curr.map((model) =>
+            model.id === item.id
+              ? { ...model, status: "available", progress: 0, installedBytes: 0 }
+              : model,
+          ),
+        );
+        pushToast(
+          `${item.name} needs repair`,
+          `${detail || "Local files did not pass verification"}. Download it again to replace the damaged data.`,
+          "danger",
+        );
+      }
+    } catch (error) {
+      pushToast(`Could not verify ${item.name}`, formatHostError(error), "danger");
+    } finally {
+      setVerifyingIds((curr) => ({ ...curr, [item.id]: false }));
     }
   };
 
@@ -629,9 +695,11 @@ export function ModelManager() {
                 model={model}
                 selected={selectedAsrModelId === model.id}
                 busyDelete={Boolean(deletingIds[model.id])}
+                busyVerify={Boolean(verifyingIds[model.id])}
                 onDownload={() => void handleDownload(model)}
                 onCancel={() => void handleCancelDownload(model)}
                 onDelete={() => void handleDelete(model)}
+                onVerify={() => void handleVerify(model)}
                 onPrefer={() => {
                   setSelectedAsrModel(model.id);
                   pushToast(
@@ -669,9 +737,11 @@ export function ModelManager() {
                 model={model}
                 selected={selectedModelId === model.id}
                 busyDelete={Boolean(deletingIds[model.id])}
+                busyVerify={Boolean(verifyingIds[model.id])}
                 onDownload={() => void handleDownload(model)}
                 onCancel={() => void handleCancelDownload(model)}
                 onDelete={() => void handleDelete(model)}
+                onVerify={() => void handleVerify(model)}
                 onPrefer={() => {
                   setSelectedModel(model.id);
                   pushToast(
@@ -691,7 +761,10 @@ export function ModelManager() {
             <span className="flex items-center gap-2">
               <HardDrive className="size-3.5 text-accent-primary" aria-hidden="true" />
               <span>Storage location &amp; system diagnostics</span>
-              <span className="tabular text-text-muted/70">({formatBytes(installedBytes)})</span>
+              <span className="tabular text-text-muted/70">
+                ({formatBytes(installedBytes)}
+                {availableBytes !== null ? ` · ${formatBytes(availableBytes)} free` : ""})
+              </span>
             </span>
             <ChevronDown
               className="size-4 transition-transform duration-200 group-open:rotate-180"

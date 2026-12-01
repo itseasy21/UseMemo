@@ -26,6 +26,7 @@ system-audio = ["dep:screencapturekit", "dep:wasapi", "dep:libpulse-sys"]
 async-trait = "0.1"
 chrono = { version = "0.4", features = ["serde"] }
 dirs = "6"
+fs2 = "0.4"
 futures-util = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 memo-litert-bridge = { path = "../../crates/memo-litert-bridge" }

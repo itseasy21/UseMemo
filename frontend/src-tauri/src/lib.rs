@@ -143,6 +143,7 @@ pub fn run() {
             commands::models::probe_hardware,
             commands::models::set_acceleration_mode,
             commands::models::download_model,
+            commands::models::verify_model,
             commands::models::cancel_model_download,
             commands::models::delete_model,
             commands::models::unload_models,
