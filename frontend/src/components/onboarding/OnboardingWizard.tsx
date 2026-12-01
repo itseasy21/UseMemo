@@ -27,9 +27,11 @@ import {
   listMeetings,
   listModels,
   microphonePermission,
+  probeMicrophone,
   requestMicrophonePermission,
   requestSystemAudioAccess,
   type AudioCapabilitiesRecord,
+  type MicrophoneProbeOutcomeRecord,
   type ModelArtifactRecord,
   type ModelHubResponse,
 } from "@/lib/host";
@@ -126,6 +128,7 @@ export function OnboardingWizard() {
   const pushToast = useWorkspaceStore((state) => state.pushToast);
   const setSelectedAsrModel = useWorkspaceStore((state) => state.setSelectedAsrModel);
   const setSelectedModel = useWorkspaceStore((state) => state.setSelectedModel);
+  const selectedMicrophone = useWorkspaceStore((state) => state.selectedMicrophone);
 
   const [step, setStep] = useState(0);
   const [capabilities, setCapabilities] = useState<AudioCapabilitiesRecord | null>(null);
@@ -138,6 +141,7 @@ export function OnboardingWizard() {
   const [downloadId, setDownloadId] = useState<string | null>(null);
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [micProbe, setMicProbe] = useState<MicrophoneProbeOutcomeRecord | null>(null);
 
   const refresh = useCallback(async () => {
     if (!isTauri()) return;
@@ -244,6 +248,30 @@ export function OnboardingWizard() {
         pushToast("Microphone ready", "You can change it later in recording settings.", "success");
     } catch (error) {
       pushToast("Microphone permission failed", formatHostError(error), "danger");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const testMicrophone = async () => {
+    if (!isTauri()) return;
+    setBusy("probe");
+    setMicProbe(null);
+    try {
+      const outcome = await probeMicrophone(selectedMicrophone || null);
+      if (!outcome) return;
+      setMicProbe(outcome);
+      if (outcome.silent) {
+        pushToast(
+          "No voice detected",
+          "Try speaking closer to the microphone or choose another input before recording.",
+          "accent",
+        );
+      } else {
+        pushToast("Microphone signal detected", outcome.deviceName, "success");
+      }
+    } catch (error) {
+      pushToast("Microphone test failed", formatHostError(error), "danger");
     } finally {
       setBusy(null);
     }
@@ -461,6 +489,40 @@ export function OnboardingWizard() {
           {item.action}
         </div>
       ))}
+      {isTauri() && (
+        <div className="rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-surface-subtle)] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-text-primary">Microphone signal</h3>
+              <p className="mt-1 text-xs leading-5 text-text-muted">
+                Speak normally for three seconds. The test discards every sample.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy === "probe"}
+              onClick={() => void testMicrophone()}
+            >
+              {busy === "probe" ? "Listening…" : "Test microphone"}
+            </Button>
+          </div>
+          {micProbe && (
+            <div
+              className={cn(
+                "mt-3 rounded-xl px-3 py-2 text-xs leading-5",
+                micProbe.silent
+                  ? "bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                  : "bg-accent-primary/10 text-text-primary",
+              )}
+            >
+              {micProbe.silent
+                ? `No voice detected on ${micProbe.deviceName}. Check the input source or move closer.`
+                : `Sound detected on ${micProbe.deviceName}. Your microphone is ready.`}
+            </div>
+          )}
+        </div>
+      )}
       <p className="rounded-xl bg-accent-secondary/10 px-3 py-2 text-xs leading-5 text-text-muted">
         You can continue without system audio; microphone-only recording still works.
       </p>

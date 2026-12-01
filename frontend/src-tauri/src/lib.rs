@@ -99,6 +99,7 @@ pub fn run() {
             commands::meetings::get_meeting_tags,
             commands::meetings::list_all_tags,
             commands::meetings::set_screenshot_interval,
+            commands::meetings::probe_microphone,
             commands::meetings::list_capture_targets,
             commands::meetings::set_capture_target,
             commands::meetings::start_recording,
