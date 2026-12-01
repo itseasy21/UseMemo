@@ -889,6 +889,56 @@ mod tests {
     }
 
     #[test]
+    fn html_export_preserves_plain_transcripts_fenced_notes_and_blocks_remote_images() {
+        let vault = tempfile::tempdir().unwrap();
+        let source_dir = tempfile::tempdir().unwrap();
+        let brand = Brand::embedded().unwrap();
+        let meeting = meeting();
+        let mut fenced = note();
+        fenced.content_md = "```rust\nfn render() {}\n```".into();
+        let mut transcript_segment = segment();
+        transcript_segment.text = "[API]: /v1".into();
+        let mut remote_image = note();
+        remote_image.id = "note-2".into();
+        remote_image.line_index = 1;
+        remote_image.content_md = "![tracking pixel](https://example.com/pixel.png)".into();
+        let frames = vec![screenshot(
+            "shot-1",
+            0,
+            &write_frame(source_dir.path(), "a.webp", 1),
+        )];
+
+        let outcome = export_meeting(ExportMeeting {
+            brand: &brand,
+            meeting: &meeting,
+            notes: &[fenced, remote_image],
+            transcript: &[transcript_segment],
+            screenshots: &frames,
+            synthesis: &[],
+            vault_root: vault.path(),
+            exported_at_ms: 0,
+        })
+        .unwrap();
+        let html = fs::read_to_string(&outcome.html_path).unwrap();
+        assert!(html.contains("[API]: /v1"));
+        assert!(html.contains("<h2>Screenshots</h2>"));
+        assert!(html.contains("<img src=\"shots/"));
+        assert!(html.contains("external image omitted"));
+        assert!(!html.contains("<img src=\"https://example.com/pixel.png"));
+    }
+
+    #[test]
+    fn atomic_writes_keep_markdown_and_html_contents_distinct() {
+        let directory = tempfile::tempdir().unwrap();
+        let markdown = directory.path().join("index.md");
+        let html = directory.path().join("index.html");
+        write_atomic(&markdown, b"markdown").unwrap();
+        write_atomic(&html, b"html").unwrap();
+        assert_eq!(fs::read(&markdown).unwrap(), b"markdown");
+        assert_eq!(fs::read(&html).unwrap(), b"html");
+    }
+
+    #[test]
     fn durations_are_human_readable() {
         assert_eq!(format_duration(0), "00:00");
         assert_eq!(format_duration(35_000), "00:35");
