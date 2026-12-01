@@ -369,7 +369,6 @@ export function ModelManager() {
     });
   }, []);
 
-
   const handleAccelerationMode = useCallback(
     async (mode: "auto" | "cpu" | "gpu") => {
       setAccelerationModeState(mode);
@@ -380,9 +379,9 @@ export function ModelManager() {
         pushToast(
           "Acceleration preference saved",
           mode === "cpu"
-            ? "Summaries and chat will use the CPU."
+            ? "Transcription, summaries, and chat will use the CPU."
             : mode === "gpu"
-              ? "Summaries and chat will try the GPU first, with CPU fallback."
+              ? "Transcription, summaries, and chat will try the GPU first, with CPU fallback."
               : "UseMemo will choose GPU acceleration when it is available.",
           "success",
         );
@@ -583,8 +582,12 @@ export function ModelManager() {
               className="glass-input h-8 px-2 text-xs text-text-primary outline-none focus:border-accent-primary/50"
             >
               <option value="auto">Auto acceleration</option>
-              <option value="gpu" disabled={hardware?.gpuBackend !== "vulkan"}>
-                {hardware?.gpuBackend === "vulkan" ? "Prefer GPU" : "GPU unavailable in this build"}
+              <option value="gpu" disabled={!hardware?.vulkan || hardware.gpuBackend !== "vulkan"}>
+                {hardware?.gpuBackend !== "vulkan"
+                  ? "GPU unavailable in this build"
+                  : hardware?.vulkan
+                    ? "Prefer GPU"
+                    : "Vulkan runtime unavailable"}
               </option>
               <option value="cpu">Use CPU</option>
             </select>

@@ -18,6 +18,7 @@ use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::params::LlamaModelParams;
 use llama_cpp_2::model::{LlamaChatMessage, LlamaModel};
 use llama_cpp_2::sampling::LlamaSampler;
+use llama_cpp_2::{list_llama_ggml_backend_devices, LlamaBackendDevice, LlamaBackendDeviceType};
 use memo_litert_bridge::{
     read_frame, write_frame, RequestEnvelope, WorkerRequest, WorkerResponse, PROTOCOL_VERSION,
 };
@@ -125,6 +126,46 @@ fn format_prompt(model: &LlamaModel, system: &str, user: &str) -> String {
     )
 }
 
+fn discrete_gpu_score(device: &LlamaBackendDevice) -> (usize, usize) {
+    let type_score = match device.device_type {
+        LlamaBackendDeviceType::Gpu => 0,
+        LlamaBackendDeviceType::IntegratedGpu => 1,
+        _ => return (9, 9),
+    };
+    let text = format!("{} {}", device.description, device.name).to_lowercase();
+    let vendor_score = if text.contains("nvidia") {
+        0
+    } else if text.contains("amd") {
+        1
+    } else if text.contains("intel") {
+        2
+    } else {
+        3
+    };
+    (type_score, vendor_score)
+}
+
+fn gpu_model_params() -> LlamaModelParams {
+    let base = LlamaModelParams::default().with_n_gpu_layers(99);
+    let devices = list_llama_ggml_backend_devices();
+    let Some(device) = devices
+        .iter()
+        .min_by_key(|device| discrete_gpu_score(device))
+    else {
+        return base;
+    };
+    if discrete_gpu_score(device).0 == 9 {
+        return base;
+    }
+    base.with_devices(&[device.index]).unwrap_or_else(|_| {
+        eprintln!(
+            "[memo-llama-worker] could not select GPU device {}; using automatic device policy",
+            device.description
+        );
+        LlamaModelParams::default().with_n_gpu_layers(99)
+    })
+}
+
 fn load_gguf_model(
     backend: &LlamaBackend,
     model_path: &Path,
@@ -147,7 +188,7 @@ fn load_gguf_model(
         .clamp(2048, 32_768);
 
     if want_gpu {
-        let gpu_params = LlamaModelParams::default().with_n_gpu_layers(99);
+        let gpu_params = gpu_model_params();
         match LlamaModel::load_from_file(backend, model_path, &gpu_params) {
             Ok(model) => {
                 return Ok(LoadedModel {

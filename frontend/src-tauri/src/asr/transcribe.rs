@@ -834,7 +834,33 @@ fn load_engine(
     preferred: &str,
 ) -> AppResult<Arc<dyn AsrEngine>> {
     let (path, model_id) = installed_asr_model(registry, models_dir, preferred)?;
-    let engine = crate::asr::TranscribeCppEngine::load(&path, model_id)?;
+    let mode = crate::synthesis::sidecar::acceleration_mode(models_dir);
+    let backend = if mode == "cpu" {
+        transcribe_cpp::Backend::Cpu
+    } else if cfg!(target_os = "linux") {
+        transcribe_cpp::Backend::Vulkan
+    } else {
+        transcribe_cpp::Backend::Auto
+    };
+    let engine = match crate::asr::TranscribeCppEngine::load_with_backend(
+        &path,
+        model_id.clone(),
+        backend,
+    ) {
+        Ok(engine) => engine,
+        Err(error)
+            if backend != transcribe_cpp::Backend::Cpu
+                && backend != transcribe_cpp::Backend::Auto =>
+        {
+            tracing::warn!(error = %error, "GPU ASR load failed; falling back to CPU");
+            crate::asr::TranscribeCppEngine::load_with_backend(
+                &path,
+                model_id,
+                transcribe_cpp::Backend::Cpu,
+            )?
+        }
+        Err(error) => return Err(error),
+    };
     Ok(Arc::new(engine))
 }
 

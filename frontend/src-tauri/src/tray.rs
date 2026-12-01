@@ -103,7 +103,7 @@ pub fn setup_tray(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 
     for (idx, device) in hw_mics.into_iter().enumerate() {
         let trimmed = device.id.trim().to_string();
-        if trimmed.is_empty() {
+        if trimmed.is_empty() || trimmed == "default" {
             continue;
         }
         let item_id = format!("{TRAY_MIC_PREFIX}{idx}");

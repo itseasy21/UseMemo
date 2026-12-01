@@ -813,11 +813,13 @@ export function NewRecordingDialog() {
                     className="glass-input h-8 w-full px-2.5 text-xs text-text-primary outline-none focus:border-accent-primary/50"
                   >
                     <option value="">System default microphone</option>
-                    {targets?.microphones.map((mic) => (
-                      <option key={mic.id} value={mic.id}>
-                        {mic.label}
-                      </option>
-                    ))}
+                    {targets?.microphones
+                      .filter((mic) => mic.id !== "default")
+                      .map((mic) => (
+                        <option key={mic.id} value={mic.id}>
+                          {mic.label}
+                        </option>
+                      ))}
                   </select>
                 </div>
               </div>

@@ -388,6 +388,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cpu_preference_wins_over_metal() {
+        let mut hardware = HardwareProfile::with_ram(16 * crate::model_registry::GIB);
+        hardware.metal = true;
+        assert_eq!(requested_backend(&hardware, "cpu"), "cpu");
+    }
+
+    #[test]
+    fn auto_uses_vulkan_only_when_runtime_and_build_support_it() {
+        let mut hardware = HardwareProfile::with_ram(16 * crate::model_registry::GIB);
+        hardware.metal = false;
+        hardware.vulkan = true;
+        hardware.gpu_backend = "vulkan".into();
+        assert_eq!(requested_backend(&hardware, "auto"), "gpu");
+
+        hardware.gpu_backend = "cpu-only".into();
+        assert_eq!(requested_backend(&hardware, "auto"), "cpu");
+    }
+
+    #[test]
     fn engine_id_reflects_gguf_or_litert_extension() {
         let gguf = SidecarEngine::new(
             PathBuf::from("/nope"),

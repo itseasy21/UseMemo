@@ -68,10 +68,10 @@ impl HardwareProfile {
         }
         .to_string();
         let gpu_name = detect_gpu_name();
-        let vulkan = os == "linux" && gpu_name.is_some() && detect_vulkan_runtime();
+        let vulkan = os == "linux" && detect_vulkan_runtime();
         let gpu_backend = if metal {
             "metal"
-        } else if cfg!(target_os = "linux") && cfg!(feature = "gpu-vulkan") {
+        } else if cfg!(target_os = "linux") {
             "vulkan"
         } else {
             "cpu-only"
@@ -130,14 +130,18 @@ fn detect_gpu_name() -> Option<String> {
         command_output("nvidia-smi", &["--query-gpu=name", "--format=csv,noheader"])
     {
         if let Some(name) = output.lines().map(str::trim).find(|line| !line.is_empty()) {
-            return Some(format!("NVIDIA {name}"));
+            return Some(if name.to_ascii_lowercase().starts_with("nvidia") {
+                name.to_string()
+            } else {
+                format!("NVIDIA {name}")
+            });
         }
     }
     let output = command_output("lspci", &[])?;
     output
         .lines()
         .filter(|line| line.contains("VGA") || line.contains("3D controller"))
-        .filter_map(|line| line.splitn(2, ':').nth(1).map(str::trim))
+        .filter_map(|line| line.rsplit_once(':').map(|(_, name)| name.trim()))
         .find(|line| {
             let lower = line.to_lowercase();
             lower.contains("nvidia") || lower.contains("amd") || lower.contains("intel")
@@ -476,8 +480,17 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
 
     let asr_accel = if hardware.metal {
         "Metal GPU / ARM NEON"
+    } else if hardware.vulkan && hardware.gpu_backend == "vulkan" {
+        "Vulkan GPU / CPU SIMD"
     } else {
         "CPU · NEON / AVX2"
+    };
+    let slm_accel = if hardware.metal {
+        "llama.cpp · Metal GPU"
+    } else if hardware.vulkan && hardware.gpu_backend == "vulkan" {
+        "llama.cpp · Vulkan GPU / CPU fallback"
+    } else {
+        "llama.cpp · CPU SIMD"
     };
     let high_tier = hardware.tier == HardwareTier::High;
 
@@ -527,7 +540,7 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                 "Lightweight Qwen 3.5 4B for fast grounded summaries, action items, and transcript chat".into(),
             min_ram_gb: 8,
             recommended: !high_tier,
-            accelerator: "llama.cpp · Metal / SIMD".into(),
+            accelerator: slm_accel.into(),
         },
         ModelArtifact {
             id: "gemma-4-e4b-it".into(),
@@ -539,7 +552,7 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                     .into(),
             min_ram_gb: 16,
             recommended: high_tier,
-            accelerator: "llama.cpp · Metal / SIMD".into(),
+            accelerator: slm_accel.into(),
         },
     ]
 }

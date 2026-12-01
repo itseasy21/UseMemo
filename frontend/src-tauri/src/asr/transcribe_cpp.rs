@@ -4,7 +4,8 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use transcribe_cpp::{
-    Model, RunExtension, RunOptions, Session, SessionOptions, TimestampKind, WhisperRunOptions,
+    Backend, Device, DeviceType, Model, ModelOptions, RunExtension, RunOptions, Session,
+    SessionOptions, TimestampKind, WhisperRunOptions,
 };
 
 use crate::asr::engine::{AsrEngine, AsrOptions, AsrSegment, AsrWord};
@@ -17,8 +18,46 @@ pub struct TranscribeCppEngine {
     is_whisper: bool,
 }
 
+fn preferred_device(backend: Backend) -> Option<Device> {
+    if backend != Backend::Vulkan {
+        return None;
+    }
+    let devices = transcribe_cpp::devices();
+    let vendor_score = |device: &Device| {
+        let text = format!("{} {}", device.description, device.name).to_lowercase();
+        if text.contains("nvidia") {
+            0
+        } else if text.contains("amd") {
+            1
+        } else if text.contains("intel") {
+            2
+        } else {
+            3
+        }
+    };
+    devices
+        .into_iter()
+        .filter(|device| device.kind == "vulkan")
+        .min_by_key(|device| {
+            let type_score = match device.device_type {
+                DeviceType::Gpu => 0,
+                DeviceType::Igpu => 1,
+                _ => 2,
+            };
+            (type_score, vendor_score(device))
+        })
+}
+
 impl TranscribeCppEngine {
     pub fn load(model_path: &Path, model_id: impl Into<String>) -> AppResult<Self> {
+        Self::load_with_backend(model_path, model_id, Backend::Auto)
+    }
+
+    pub fn load_with_backend(
+        model_path: &Path,
+        model_id: impl Into<String>,
+        backend: Backend,
+    ) -> AppResult<Self> {
         if !model_path.is_file() {
             return Err(AppError::Asr(format!(
                 "ASR model is missing: {}",
@@ -26,7 +65,12 @@ impl TranscribeCppEngine {
             )));
         }
 
-        let model = Model::load(model_path)
+        let options = ModelOptions {
+            backend,
+            device: preferred_device(backend),
+            ..ModelOptions::default()
+        };
+        let model = Model::load_with(model_path, &options)
             .map_err(|error| AppError::Asr(format!("cannot load the ASR model: {error}")))?;
         let backend = model.backend();
         let arch = model.arch();
