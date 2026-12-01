@@ -45,9 +45,16 @@ export function AppShell({
   }, [closeMobileNav]);
 
   useEffect(() => {
-    if (window.innerWidth < 768) {
-      setRightPanelOpen(false);
-    }
+    const mobileQuery = window.matchMedia("(max-width: 767px)");
+    const collapseForMobile = () => {
+      if (mobileQuery.matches) {
+        setRightPanelOpen(false);
+      }
+    };
+
+    collapseForMobile();
+    mobileQuery.addEventListener("change", collapseForMobile);
+    return () => mobileQuery.removeEventListener("change", collapseForMobile);
   }, [setRightPanelOpen]);
 
   useEffect(() => {
