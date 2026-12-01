@@ -3,7 +3,7 @@
 //! One meeting becomes one folder:
 //!
 //! ```text
-//! <vault>/meetings/2026-11-14-design-review-0190f3a1/
+//! <vault>/meetings/2026-11-14-design-review-0190f3a1aaaabbbbccccddddeeeeffff/
 //!   index.md
 //!   shots/shot-000010-0123456789abcdef.webp
 //! ```
@@ -104,15 +104,23 @@ pub fn export_meeting(input: ExportMeeting<'_>) -> AppResult<ExportOutcome> {
     })
 }
 
+pub fn meeting_id_suffix(meeting_id: &str) -> String {
+    meeting_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_ascii_lowercase()
+}
+
 pub fn meeting_folder(vault_root: &Path, meeting: &Meeting) -> PathBuf {
     let date = DateTime::<Utc>::from_timestamp_millis(meeting.created_at)
         .map(|value| value.format("%Y-%m-%d").to_string())
         .unwrap_or_else(|| "undated".into());
     let slug = sanitize_filename(&meeting.title, "memo");
-    let short_id: String = meeting.id.chars().take(8).collect();
+    let id_suffix = meeting_id_suffix(&meeting.id);
     vault_root
         .join("meetings")
-        .join(format!("{date}-{slug}-{short_id}"))
+        .join(format!("{date}-{slug}-{id_suffix}"))
 }
 
 fn render_markdown(input: &ExportMeeting<'_>, images: &[PreparedImage]) -> String {
@@ -704,7 +712,9 @@ mod tests {
         let folder = meeting_folder(Path::new("/vault"), &meeting);
         assert_eq!(
             folder,
-            Path::new("/vault/meetings/2025-11-14-design-review-q4-0190f3a1")
+            Path::new(
+                "/vault/meetings/2025-11-14-design-review-q4-0190f3a1aaaabbbbccccddddeeeeffff"
+            )
         );
     }
 
