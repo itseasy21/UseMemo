@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, FolderOpen, Loader2, Mic, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
 
 import { FollowUpQueue } from "@/components/home/FollowUpQueue";
 import { LocalRecordings } from "@/components/home/LocalRecordings";
 import { AppShell } from "@/components/shell/AppShell";
 import { Button } from "@/components/ui/Button";
-import { exportAllMeetings, openExportsFolder } from "@/lib/host";
+import { pluralize } from "@/lib/format";
+import { exportAllMeetings, getDiagnosticsSummary, openExportsFolder } from "@/lib/host";
 import { isMobileHostPlatform } from "@/lib/platform";
 import { formatHostError, isTauri } from "@/lib/tauri";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -16,6 +17,18 @@ export function Dashboard() {
   const openOnboarding = useWorkspaceStore((state) => state.openOnboarding);
   const pushToast = useWorkspaceStore((state) => state.pushToast);
   const [exportingAll, setExportingAll] = useState(false);
+  const [recoveredSessions, setRecoveredSessions] = useState(0);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    void getDiagnosticsSummary().then((bundle) => {
+      if (active) setRecoveredSessions(bundle?.recoveredSessionsOnBoot ?? 0);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleOpenExports = async () => {
     try {
@@ -135,6 +148,17 @@ export function Dashboard() {
             </Button>
           </div>
         </header>
+
+        {recoveredSessions > 0 && (
+          <div
+            role="status"
+            className="mt-4 rounded-2xl border border-accent-primary/25 bg-accent-primary/[0.08] px-4 py-3 text-sm text-text-primary"
+          >
+            UseMemo recovered {recoveredSessions}{" "}
+            {pluralize(recoveredSessions, "interrupted recording")} after the app last closed.
+            Salvageable audio and transcript data is in your vault.
+          </div>
+        )}
 
         <div className="mt-6">
           <FollowUpQueue />

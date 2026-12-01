@@ -444,7 +444,14 @@ impl Database {
             )
             .await?;
             self.finish_meeting(&meeting.id, max_duration_ms).await?;
-            recovered += 1;
+            let has_transcript = !self.list_transcript(&meeting.id).await?.is_empty();
+            if mic_path_opt.is_some()
+                || sys_path_opt.is_some()
+                || has_transcript
+                || !meeting.manual_notes_raw_md.trim().is_empty()
+            {
+                recovered += 1;
+            }
         }
 
         Ok(recovered)
@@ -1941,6 +1948,30 @@ mod tests {
         assert!(hits[0]
             .snippet
             .contains("&lt;img src=x onerror=alert(&#39;pwn&#39;)&gt;"));
+    }
+
+    #[tokio::test]
+    async fn crash_recovery_does_not_report_empty_sessions_as_salvaged() {
+        let temp = tempfile::tempdir().unwrap();
+        let brand = Brand::embedded().unwrap();
+        let paths = BrandPaths::from_roots(
+            brand.manifest(),
+            temp.path().join("data"),
+            temp.path().join("cache"),
+        );
+        paths.ensure().unwrap();
+        let db = Database::connect(&paths.db_path).await.unwrap();
+        let meeting = db
+            .create_meeting(CreateMeetingInput::default())
+            .await
+            .unwrap();
+
+        let recovered = db.recover_interrupted_meetings(&paths).await.unwrap();
+        assert_eq!(recovered, 0);
+        assert_eq!(
+            db.get_meeting(&meeting.id).await.unwrap().status,
+            STATUS_COMPLETED
+        );
     }
 
     #[tokio::test]
