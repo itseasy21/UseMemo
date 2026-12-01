@@ -79,8 +79,8 @@ pub fn setup_tray(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         Some("CmdOrCtrl+Q"),
     )?;
 
-    let hw_mics = memo_audio_capture::microphone::list_input_devices().unwrap_or_default();
-    let mut mic_check_items: Vec<(String, String, CheckMenuItem<Wry>)> = Vec::new();
+    let hw_mics = memo_audio_capture::microphone::list_input_device_info().unwrap_or_default();
+    let mut mic_check_items: Vec<(String, String, String, CheckMenuItem<Wry>)> = Vec::new();
 
     let default_id = format!("{TRAY_MIC_PREFIX}default");
     let default_check = CheckMenuItem::with_id(
@@ -91,27 +91,32 @@ pub fn setup_tray(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         true,
         None::<&str>,
     )?;
-    mic_check_items.push((default_id, String::new(), default_check.clone()));
+    mic_check_items.push((
+        default_id,
+        String::new(),
+        "System default microphone".into(),
+        default_check.clone(),
+    ));
 
     let mut mic_submenu_builder =
         SubmenuBuilder::new(app, "Select microphone").item(&default_check);
 
-    for (idx, device_name) in hw_mics.into_iter().enumerate() {
-        let trimmed = device_name.trim().to_string();
-        if trimmed.is_empty() {
+    for (idx, device) in hw_mics.into_iter().enumerate() {
+        let trimmed = device.id.trim().to_string();
+        if trimmed.is_empty() || trimmed == "default" {
             continue;
         }
         let item_id = format!("{TRAY_MIC_PREFIX}{idx}");
         let check_item = CheckMenuItem::with_id(
             app,
             item_id.clone(),
-            trimmed.clone(),
+            device.label.clone(),
             true,
             false,
             None::<&str>,
         )?;
         mic_submenu_builder = mic_submenu_builder.item(&check_item);
-        mic_check_items.push((item_id, trimmed, check_item));
+        mic_check_items.push((item_id, trimmed, device.label.clone(), check_item));
     }
 
     let mic_submenu = mic_submenu_builder.build()?;
@@ -173,7 +178,9 @@ pub fn setup_tray(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
                 app_handle.exit(0);
             } else if id.starts_with(TRAY_MIC_PREFIX) {
                 let mut chosen_device = String::new();
-                for (item_id, device_name, check_item) in mic_items_for_handler.iter() {
+                for (item_id, device_name, _device_label, check_item) in
+                    mic_items_for_handler.iter()
+                {
                     let is_match = item_id == id;
                     let _ = check_item.set_checked(is_match);
                     if is_match {
@@ -183,11 +190,11 @@ pub fn setup_tray(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
                 if let Ok(mut guard) = selected_mic_for_handler.lock() {
                     *guard = chosen_device.clone();
                 }
-                let label = if chosen_device.is_empty() {
-                    "System default microphone".to_string()
-                } else {
-                    chosen_device.clone()
-                };
+                let label = mic_items_for_handler
+                    .iter()
+                    .find(|(item_id, _, _, _)| item_id == id)
+                    .map(|(_, _, device_label, _)| device_label.clone())
+                    .unwrap_or_else(|| "System default microphone".to_string());
                 let _ = app_handle.emit(
                     "tray:microphone-changed",
                     TrayMicrophonePayload {

@@ -49,6 +49,8 @@ pub struct HardwareProfile {
     pub accelerator: String,
     pub metal: bool,
     pub vulkan: bool,
+    pub gpu_name: Option<String>,
+    pub gpu_backend: String,
     pub xnnpack_cpu: bool,
     pub npu: String,
 }
@@ -65,12 +67,24 @@ impl HardwareProfile {
             "cpu-simd"
         }
         .to_string();
-        let accelerator = if metal {
-            "Metal GPU"
-        } else if arch == "aarch64" {
-            "CPU · ARM NEON"
+        let gpu_name = detect_gpu_name();
+        let vulkan = os == "linux" && detect_vulkan_runtime();
+        let gpu_backend = if metal {
+            "metal"
+        } else if cfg!(target_os = "linux") {
+            "vulkan"
         } else {
-            "CPU · AVX2"
+            "cpu-only"
+        }
+        .to_string();
+        let accelerator = if metal {
+            "Metal GPU".to_string()
+        } else if vulkan && gpu_backend == "vulkan" {
+            format!("Vulkan GPU · {}", gpu_name.as_deref().unwrap_or("detected"))
+        } else if arch == "aarch64" {
+            "CPU · ARM NEON".to_string()
+        } else {
+            "CPU · AVX2".to_string()
         };
         Self {
             tier: HardwareTier::from_ram_bytes(ram_bytes),
@@ -78,9 +92,11 @@ impl HardwareProfile {
             ram_gb: (ram_bytes as f64 / GIB as f64 * 10.0).round() / 10.0,
             arch,
             os,
-            accelerator: accelerator.to_string(),
+            accelerator,
             metal,
-            vulkan: false,
+            vulkan,
+            gpu_name,
+            gpu_backend,
             xnnpack_cpu: true,
             npu,
         }
@@ -93,6 +109,71 @@ impl HardwareProfile {
         profile.tier = HardwareTier::from_ram_bytes(ram_bytes);
         profile
     }
+}
+
+fn command_output(program: &str, args: &[&str]) -> Option<String> {
+    let output = std::process::Command::new(program)
+        .args(args)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8(output.stdout).ok()
+}
+
+fn detect_gpu_name() -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    if let Some(output) =
+        command_output("nvidia-smi", &["--query-gpu=name", "--format=csv,noheader"])
+    {
+        if let Some(name) = output.lines().map(str::trim).find(|line| !line.is_empty()) {
+            return Some(if name.to_ascii_lowercase().starts_with("nvidia") {
+                name.to_string()
+            } else {
+                format!("NVIDIA {name}")
+            });
+        }
+    }
+    let output = command_output("lspci", &[])?;
+    output
+        .lines()
+        .filter(|line| line.contains("VGA") || line.contains("3D controller"))
+        .filter_map(|line| line.rsplit_once(':').map(|(_, name)| name.trim()))
+        .find(|line| {
+            let lower = line.to_lowercase();
+            lower.contains("nvidia") || lower.contains("amd") || lower.contains("intel")
+        })
+        .map(ToOwned::to_owned)
+}
+
+fn detect_vulkan_runtime() -> bool {
+    if command_output("vulkaninfo", &["--summary"]).is_some() {
+        return true;
+    }
+    let has_icd = [
+        "/usr/share/vulkan/icd.d",
+        "/usr/local/share/vulkan/icd.d",
+        "/etc/vulkan/icd.d",
+    ]
+    .iter()
+    .any(|dir| {
+        std::fs::read_dir(dir)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .any(|entry| entry.path().extension().is_some_and(|ext| ext == "json"))
+            })
+            .unwrap_or(false)
+    });
+    let has_loader = command_output("ldconfig", &["-p"])
+        .map(|output| output.contains("libvulkan.so.1"))
+        .unwrap_or_else(|| {
+            std::path::Path::new("/usr/lib/x86_64-linux-gnu/libvulkan.so.1").exists()
+        });
+    has_icd && has_loader
 }
 
 fn detect_ram_bytes() -> Option<u64> {
@@ -399,8 +480,17 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
 
     let asr_accel = if hardware.metal {
         "Metal GPU / ARM NEON"
+    } else if hardware.vulkan && hardware.gpu_backend == "vulkan" {
+        "Vulkan GPU / CPU SIMD"
     } else {
         "CPU · NEON / AVX2"
+    };
+    let slm_accel = if hardware.metal {
+        "llama.cpp · Metal GPU"
+    } else if hardware.vulkan && hardware.gpu_backend == "vulkan" {
+        "llama.cpp · Vulkan GPU / CPU fallback"
+    } else {
+        "llama.cpp · CPU SIMD"
     };
     let high_tier = hardware.tier == HardwareTier::High;
 
@@ -450,7 +540,7 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                 "Lightweight Qwen 3.5 4B for fast grounded summaries, action items, and transcript chat".into(),
             min_ram_gb: 8,
             recommended: !high_tier,
-            accelerator: "llama.cpp · Metal / SIMD".into(),
+            accelerator: slm_accel.into(),
         },
         ModelArtifact {
             id: "gemma-4-e4b-it".into(),
@@ -462,7 +552,7 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                     .into(),
             min_ram_gb: 16,
             recommended: high_tier,
-            accelerator: "llama.cpp · Metal / SIMD".into(),
+            accelerator: slm_accel.into(),
         },
     ]
 }

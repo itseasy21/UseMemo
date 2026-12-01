@@ -37,7 +37,9 @@ pub use source::{AudioSource, CapturePipeline, SourceKind, SyntheticSource};
 pub use wav::{salvage_wav_file, WavMetadata, WavSpec, WavStreamReader, WavWriter};
 
 #[cfg(feature = "hardware")]
-pub use microphone::{list_input_devices, MicrophoneCapture, MicrophoneInfo};
+pub use microphone::{
+    list_input_device_info, list_input_devices, InputDeviceInfo, MicrophoneCapture, MicrophoneInfo,
+};
 
 /// One second of stereo 48 kHz samples, used to size default buffers.
 pub const SAMPLES_PER_SECOND: usize = TARGET_SAMPLE_RATE as usize;

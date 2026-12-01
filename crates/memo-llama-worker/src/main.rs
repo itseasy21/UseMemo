@@ -18,6 +18,7 @@ use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::params::LlamaModelParams;
 use llama_cpp_2::model::{LlamaChatMessage, LlamaModel};
 use llama_cpp_2::sampling::LlamaSampler;
+use llama_cpp_2::{list_llama_ggml_backend_devices, LlamaBackendDevice, LlamaBackendDeviceType};
 use memo_litert_bridge::{
     read_frame, write_frame, RequestEnvelope, WorkerRequest, WorkerResponse, PROTOCOL_VERSION,
 };
@@ -125,6 +126,46 @@ fn format_prompt(model: &LlamaModel, system: &str, user: &str) -> String {
     )
 }
 
+fn discrete_gpu_score(device: &LlamaBackendDevice) -> (usize, usize) {
+    let type_score = match device.device_type {
+        LlamaBackendDeviceType::Gpu => 0,
+        LlamaBackendDeviceType::IntegratedGpu => 1,
+        _ => return (9, 9),
+    };
+    let text = format!("{} {}", device.description, device.name).to_lowercase();
+    let vendor_score = if text.contains("nvidia") {
+        0
+    } else if text.contains("amd") {
+        1
+    } else if text.contains("intel") {
+        2
+    } else {
+        3
+    };
+    (type_score, vendor_score)
+}
+
+fn gpu_model_params() -> LlamaModelParams {
+    let base = LlamaModelParams::default().with_n_gpu_layers(99);
+    let devices = list_llama_ggml_backend_devices();
+    let Some(device) = devices
+        .iter()
+        .min_by_key(|device| discrete_gpu_score(device))
+    else {
+        return base;
+    };
+    if discrete_gpu_score(device).0 == 9 {
+        return base;
+    }
+    base.with_devices(&[device.index]).unwrap_or_else(|_| {
+        eprintln!(
+            "[memo-llama-worker] could not select GPU device {}; using automatic device policy",
+            device.description
+        );
+        LlamaModelParams::default().with_n_gpu_layers(99)
+    })
+}
+
 fn load_gguf_model(
     backend: &LlamaBackend,
     model_path: &Path,
@@ -147,7 +188,7 @@ fn load_gguf_model(
         .clamp(2048, 32_768);
 
     if want_gpu {
-        let gpu_params = LlamaModelParams::default().with_n_gpu_layers(99);
+        let gpu_params = gpu_model_params();
         match LlamaModel::load_from_file(backend, model_path, &gpu_params) {
             Ok(model) => {
                 return Ok(LoadedModel {
@@ -320,6 +361,12 @@ fn run_generation<W: Write>(
     Ok(full_text)
 }
 
+fn can_retry_prestream_on_cpu(message: &str) -> bool {
+    message.starts_with("cannot allocate llama context")
+        || message.starts_with("batch add failed")
+        || message.starts_with("prompt decode failed")
+}
+
 fn send_response<W: Write>(writer: &mut W, response: &WorkerResponse) -> Result<(), String> {
     let payload = serde_json::to_vec(response).map_err(|err| err.to_string())?;
     write_frame(writer, &payload).map_err(|err| err.to_string())
@@ -461,7 +508,7 @@ fn main() {
                     );
                     continue;
                 };
-                match run_generation(
+                let mut outcome = run_generation(
                     &backend,
                     model,
                     envelope.id,
@@ -473,7 +520,47 @@ fn main() {
                     max_output_tokens,
                     grammar.as_deref(),
                     &mut writer,
-                ) {
+                );
+
+                if let Err(message) = &outcome {
+                    let can_fallback =
+                        model.backend_label == "gpu" && can_retry_prestream_on_cpu(message);
+                    if can_fallback {
+                        eprintln!(
+                            "[memo-llama-worker] GPU generation setup failed ({message}); retrying on CPU"
+                        );
+                        let path = model.path.clone();
+                        let max_seq_len = model.max_seq_len;
+                        loaded_model = None;
+                        match load_gguf_model(&backend, &path, Some("cpu"), Some(max_seq_len)) {
+                            Ok(cpu_model) => {
+                                loaded_model = Some(cpu_model);
+                                let cpu_model =
+                                    loaded_model.as_ref().expect("CPU model just loaded");
+                                outcome = run_generation(
+                                    &backend,
+                                    cpu_model,
+                                    envelope.id,
+                                    &system,
+                                    &user,
+                                    temperature,
+                                    top_p,
+                                    top_k,
+                                    max_output_tokens,
+                                    grammar.as_deref(),
+                                    &mut writer,
+                                );
+                            }
+                            Err(cpu_error) => {
+                                outcome = Err(format!(
+                                    "{message}; CPU fallback model load failed: {cpu_error}"
+                                ));
+                            }
+                        }
+                    }
+                }
+
+                match outcome {
                     Ok(text) => {
                         let _ = send_response(
                             &mut writer,
@@ -510,6 +597,22 @@ mod tests {
         assert_eq!(buf.push_bytes(&[0x80]), "");
         assert_eq!(buf.push_bytes(&[0x94, b' ', b'o', b'k']), "— ok");
         assert_eq!(buf.finish(), "");
+    }
+
+    #[test]
+    fn prestream_errors_are_cpu_retryable_but_streaming_errors_are_not() {
+        assert!(can_retry_prestream_on_cpu(
+            "cannot allocate llama context: out of memory"
+        ));
+        assert!(can_retry_prestream_on_cpu(
+            "prompt decode failed: allocation failed"
+        ));
+        assert!(can_retry_prestream_on_cpu(
+            "batch add failed: invalid token"
+        ));
+        assert!(!can_retry_prestream_on_cpu(
+            "generation decode failed: allocation failed"
+        ));
     }
 
     #[test]

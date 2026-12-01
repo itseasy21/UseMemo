@@ -103,6 +103,16 @@
       }
     },
     "linux": {
+      "deb": {
+        "depends": [
+          "libvulkan1"
+        ]
+      },
+      "rpm": {
+        "depends": [
+          "vulkan-loader"
+        ]
+      },
       "appimage": {
         "bundleMediaFramework": false
       }

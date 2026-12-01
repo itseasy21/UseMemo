@@ -141,6 +141,7 @@ pub fn run() {
             commands::search::list_folders,
             commands::models::list_models,
             commands::models::probe_hardware,
+            commands::models::set_acceleration_mode,
             commands::models::download_model,
             commands::models::cancel_model_download,
             commands::models::delete_model,

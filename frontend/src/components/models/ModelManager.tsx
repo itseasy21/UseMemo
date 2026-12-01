@@ -32,6 +32,7 @@ import {
   exportDiagnostics,
   getBrandConfig,
   listModels,
+  setAccelerationMode,
   type HardwareProfileRecord,
   type ModelFileRecord,
 } from "@/lib/host";
@@ -325,6 +326,7 @@ export function ModelManager() {
   const [native, setNative] = useState(false);
   const [catalog, setCatalog] = useState<CatalogItem[]>(demoCatalogInitial);
   const [hardware, setHardware] = useState<HardwareProfileRecord | null>(null);
+  const [accelerationMode, setAccelerationModeState] = useState<"auto" | "cpu" | "gpu">("auto");
   const [modelsDir, setModelsDir] = useState<string>(
     `~/Library/Application Support/${BRAND.storageDirName}/models/`,
   );
@@ -340,6 +342,7 @@ export function ModelManager() {
     }
     if (!hub) return;
     setHardware(hub.hardware);
+    setAccelerationModeState(hub.accelerationMode);
     setCatalog((prev) => {
       const prevMap = new Map(prev.map((item) => [item.id, item]));
       return hub.models.map((entry) => {
@@ -364,6 +367,28 @@ export function ModelManager() {
       });
     });
   }, []);
+
+  const handleAccelerationMode = useCallback(
+    async (mode: "auto" | "cpu" | "gpu") => {
+      setAccelerationModeState(mode);
+      if (!isTauri()) return;
+      const saved = await setAccelerationMode(mode);
+      if (saved) {
+        setAccelerationModeState(saved);
+        pushToast(
+          "Acceleration preference saved",
+          mode === "cpu"
+            ? "Transcription, summaries, and chat will use the CPU."
+            : mode === "gpu"
+              ? "Transcription, summaries, and chat will try the GPU first, with CPU fallback."
+              : "UseMemo will choose GPU acceleration when it is available.",
+          "success",
+        );
+        await refreshHub();
+      }
+    },
+    [pushToast, refreshHub],
+  );
 
   useEffect(() => {
     const hosted = isTauri();
@@ -547,6 +572,24 @@ export function ModelManager() {
               <span className="opacity-40">·</span>
               <span>{ramDisplay}</span>
             </span>
+            <select
+              aria-label="AI acceleration mode"
+              value={accelerationMode}
+              onChange={(event) =>
+                void handleAccelerationMode(event.target.value as "auto" | "cpu" | "gpu")
+              }
+              className="glass-input h-8 px-2 text-xs text-text-primary outline-none focus:border-accent-primary/50"
+            >
+              <option value="auto">Auto acceleration</option>
+              <option value="gpu" disabled={!hardware?.vulkan || hardware.gpuBackend !== "vulkan"}>
+                {hardware?.gpuBackend !== "vulkan"
+                  ? "GPU unavailable in this build"
+                  : hardware?.vulkan
+                    ? "Prefer GPU"
+                    : "Vulkan runtime unavailable"}
+              </option>
+              <option value="cpu">Use CPU</option>
+            </select>
             <Button
               variant="secondary"
               size="sm"
@@ -662,6 +705,11 @@ export function ModelManager() {
                 Local model directory
               </p>
               <p className="mt-1 truncate font-mono text-[11px] text-text-muted">{modelsDir}</p>
+              <p className="mt-2 text-[11px] leading-5 text-text-muted">
+                {hardware?.gpuName
+                  ? `${hardware.gpuName} detected · Vulkan runtime ${hardware.vulkan ? "available" : "not detected"} · GPU inference ${hardware.gpuBackend === "vulkan" ? "available" : "not included in this build"}`
+                  : "No discrete or integrated GPU runtime was detected for acceleration."}
+              </p>
             </div>
             {native && (
               <Button

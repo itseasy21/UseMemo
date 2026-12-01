@@ -10,7 +10,7 @@ description = "Clean-room dual-stream audio DSP core for UseMemo"
 default = ["hardware"]
 # Pulls in the platform capture backend. Disable for pure-DSP builds and for
 # hosts that cannot link an audio framework.
-hardware = ["dep:cpal"]
+hardware = ["dep:cpal", "dep:alsa"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -18,6 +18,10 @@ thiserror = "2"
 
 [dependencies.cpal]
 version = "0.15.3"
+optional = true
+
+[target.'cfg(target_os = "linux")'.dependencies.alsa]
+version = "0.9"
 optional = true
 
 [dev-dependencies]
