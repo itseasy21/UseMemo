@@ -18,7 +18,7 @@ This document is for contributors building or modifying UseMemo. The main [READM
 - Tauri platform prerequisites:
   - macOS: Xcode Command Line Tools
   - Windows: WebView2 and the MSVC build tools
-  - Linux: WebKitGTK, PulseAudio/PipeWire development libraries, SPIRV-Headers plus a Vulkan SDK shader compiler and headers, AppImage packaging tools
+  - Linux: WebKitGTK, PulseAudio/PipeWire development libraries, SPIRV-Headers, libvulkan-dev, plus a Vulkan SDK shader compiler and headers, AppImage packaging tools
 
 ## Run locally
 
