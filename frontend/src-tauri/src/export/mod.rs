@@ -99,6 +99,12 @@ pub fn export_meeting(input: ExportMeeting<'_>) -> AppResult<ExportOutcome> {
     let mut copied_audio_files = 0usize;
     if input.include_audio {
         let audio_dir = folder.join("audio");
+        for filename in ["microphone.wav", "system.wav"] {
+            let stale = audio_dir.join(filename);
+            if stale.is_file() {
+                fs::remove_file(stale)?;
+            }
+        }
         for (source, filename) in [
             (meeting.audio_file_path.as_deref(), "microphone.wav"),
             (meeting.system_audio_file_path.as_deref(), "system.wav"),
@@ -1077,5 +1083,25 @@ mod tests {
         assert!(Path::new(&outcome.folder)
             .join("audio/system.wav")
             .is_file());
+
+        meeting.audio_file_path = None;
+        meeting.system_audio_file_path = None;
+        let resaved = export_meeting(ExportMeeting {
+            brand: &brand,
+            meeting: &meeting,
+            notes: &[],
+            transcript: &[],
+            screenshots: &[],
+            synthesis: &[],
+            vault_root: export_root.path(),
+            exported_at_ms: 1,
+            include_audio: true,
+        })
+        .unwrap();
+        assert_eq!(resaved.copied_audio_files, 0);
+        assert!(!Path::new(&resaved.folder)
+            .join("audio/microphone.wav")
+            .exists());
+        assert!(!Path::new(&resaved.folder).join("audio/system.wav").exists());
     }
 }
