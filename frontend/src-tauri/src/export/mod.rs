@@ -228,6 +228,33 @@ fn starts_with_code_fence(content: &str) -> bool {
     trimmed.starts_with("```") || trimmed.starts_with("~~~")
 }
 
+fn escape_markdown_plain_text(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len() + 16);
+    for (line_index, line) in text.lines().enumerate() {
+        if line_index > 0 {
+            escaped.push('\n');
+        }
+        let leading_ws = line.len() - line.trim_start().len();
+        let content = &line[leading_ws..];
+        let leading_digits = content.chars().take_while(|c| c.is_ascii_digit()).count();
+        for (index, character) in line.chars().enumerate() {
+            let inline_marker = matches!(
+                character,
+                '\\' | '`' | '*' | '_' | '[' | ']' | '<' | '>' | '!' | '|' | '&'
+            );
+            let block_marker = index == leading_ws && matches!(character, '#' | '-' | '+' | '=');
+            let ordered_marker = leading_digits > 0
+                && index == leading_ws + leading_digits
+                && matches!(character, '.' | ')');
+            if inline_marker || block_marker || ordered_marker {
+                escaped.push('\\');
+            }
+            escaped.push(character);
+        }
+    }
+    escaped
+}
+
 fn render_markdown(input: &ExportMeeting<'_>, images: &[PreparedImage]) -> String {
     let meeting = input.meeting;
     let manifest = input.brand.manifest();
@@ -428,7 +455,7 @@ fn render_markdown(input: &ExportMeeting<'_>, images: &[PreparedImage]) -> Strin
                 format_timestamp(segment.end_ms.max(segment.start_ms)),
                 speaker,
                 segment.audio_channel,
-                segment.text.trim()
+                escape_markdown_plain_text(segment.text.trim())
             ));
         }
     }
