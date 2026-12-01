@@ -1768,14 +1768,14 @@ pub fn build_fts_query(raw: &str) -> Option<String> {
             lower.len() > 1 && !STOPWORDS.contains(&lower.as_str())
         })
         .collect();
-    let use_broadened_query =
+    let use_content_terms =
         terms.len() >= 4 && content_terms.len() >= 2 && content_terms.len() < terms.len();
-    let selected: Vec<&String> = if use_broadened_query {
+    let selected: Vec<&String> = if use_content_terms {
         content_terms
     } else {
         terms.iter().collect()
     };
-    let operator = if use_broadened_query { " OR " } else { " AND " };
+    let operator = " AND ";
     Some(
         selected
             .into_iter()
@@ -2303,7 +2303,7 @@ mod tests {
         );
         assert_eq!(
             build_fts_query("what did we decide about pricing").unwrap(),
-            "\"decide\"* OR \"pricing\"*"
+            "\"decide\"* AND \"pricing\"*"
         );
         assert_eq!(
             build_fts_query("pricing decision").unwrap(),
