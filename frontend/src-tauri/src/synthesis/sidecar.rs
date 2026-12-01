@@ -301,6 +301,43 @@ pub fn discover_worker() -> Option<PathBuf> {
     None
 }
 
+fn acceleration_file(models_dir: &Path) -> PathBuf {
+    models_dir
+        .parent()
+        .unwrap_or(models_dir)
+        .join("acceleration.txt")
+}
+
+pub fn acceleration_mode(models_dir: &Path) -> String {
+    std::fs::read_to_string(acceleration_file(models_dir))
+        .ok()
+        .map(|value| value.trim().to_ascii_lowercase())
+        .filter(|value| matches!(value.as_str(), "auto" | "cpu" | "gpu"))
+        .unwrap_or_else(|| "auto".into())
+}
+
+pub fn set_acceleration_mode(models_dir: &Path, mode: &str) -> Result<String, String> {
+    let normalized = mode.trim().to_ascii_lowercase();
+    if !matches!(normalized.as_str(), "auto" | "cpu" | "gpu") {
+        return Err("acceleration mode must be auto, cpu, or gpu".into());
+    }
+    std::fs::write(acceleration_file(models_dir), format!("{normalized}\n"))
+        .map_err(|error| format!("could not save acceleration preference: {error}"))?;
+    Ok(normalized)
+}
+
+fn requested_backend(hardware: &HardwareProfile, mode: &str) -> &'static str {
+    if hardware.metal {
+        return "gpu";
+    }
+    match mode {
+        "cpu" => "cpu",
+        "gpu" => "gpu",
+        _ if hardware.vulkan && hardware.gpu_backend == "vulkan" => "gpu",
+        _ => "cpu",
+    }
+}
+
 pub fn sidecar_from_brand(
     brand: &crate::brand::Brand,
     models_dir: &Path,
@@ -329,7 +366,7 @@ pub fn sidecar_for_model(
     if !model_path.is_file() {
         return None;
     }
-    let backend = if hardware.metal { "gpu" } else { "cpu" };
+    let backend = requested_backend(hardware, &acceleration_mode(models_dir));
     let max_seq_len = if hardware.tier == HardwareTier::High {
         16_384
     } else {

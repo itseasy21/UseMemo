@@ -19,6 +19,7 @@ pub struct ModelStatus {
 #[serde(rename_all = "camelCase")]
 pub struct ModelHubResponse {
     pub hardware: HardwareProfile,
+    pub acceleration_mode: String,
     pub models: Vec<ModelStatus>,
 }
 
@@ -43,10 +44,29 @@ pub fn list_models(state: State<'_, AppState>) -> ModelHubResponse {
             }
         })
         .collect();
+    let mode = crate::synthesis::sidecar::acceleration_mode(&state.paths.models_dir);
+    let mut hardware = state.hardware.clone();
+    if mode == "cpu" && !hardware.metal {
+        hardware.accelerator = if hardware.arch == "aarch64" {
+            "CPU · ARM NEON".into()
+        } else {
+            "CPU · AVX2".into()
+        };
+    }
     ModelHubResponse {
-        hardware: state.hardware.clone(),
+        hardware,
+        acceleration_mode: mode,
         models,
     }
+}
+
+#[tauri::command]
+pub async fn set_acceleration_mode(state: State<'_, AppState>, mode: String) -> AppResult<String> {
+    let saved = crate::synthesis::sidecar::set_acceleration_mode(&state.paths.models_dir, &mode)
+        .map_err(AppError::Invalid)?;
+    let engine_id = state.refresh_synthesis_engine(None).await;
+    tracing::info!(mode = %saved, engine_id = %engine_id, "updated acceleration preference");
+    Ok(saved)
 }
 
 #[tauri::command]

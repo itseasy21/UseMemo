@@ -60,8 +60,14 @@ export type VisualCaptureTargetRecord = {
 
 export type { CallDetectionStatusRecord };
 
+export type MicrophoneDeviceRecord = {
+  id: string;
+  label: string;
+  isDefault: boolean;
+};
+
 export type CaptureTargetsResponseRecord = {
-  microphones: string[];
+  microphones: MicrophoneDeviceRecord[];
   visualTargets: VisualCaptureTargetRecord[];
   activeTarget: CaptureTargetInput;
 };
@@ -205,12 +211,15 @@ export type HardwareProfileRecord = {
   accelerator: string;
   metal: boolean;
   vulkan: boolean;
+  gpuName: string | null;
+  gpuBackend: string;
   xnnpackCpu: boolean;
   npu: string;
 };
 
 export type ModelHubResponse = {
   hardware: HardwareProfileRecord;
+  accelerationMode: "auto" | "cpu" | "gpu";
   models: ModelStatusRecord[];
 };
 
@@ -691,6 +700,10 @@ export function listModels() {
 
 export function probeHardware() {
   return invokeCommand<HardwareProfileRecord>("probe_hardware");
+}
+
+export function setAccelerationMode(mode: "auto" | "cpu" | "gpu") {
+  return invokeCommand<"auto" | "cpu" | "gpu">("set_acceleration_mode", { mode });
 }
 
 export function downloadModel(artifactId: string) {

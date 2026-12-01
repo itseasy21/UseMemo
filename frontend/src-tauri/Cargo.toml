@@ -20,6 +20,8 @@ default = ["asr", "system-audio"]
 asr = ["dep:transcribe-cpp"]
 # Capture what the machine plays, in addition to the microphone.
 system-audio = ["dep:screencapturekit", "dep:wasapi", "dep:libpulse-sys"]
+# Reserved for Linux builds that compile the LLM worker with Vulkan support.
+gpu-vulkan = []
 
 [dependencies]
 async-trait = "0.1"

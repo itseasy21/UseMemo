@@ -814,8 +814,8 @@ export function NewRecordingDialog() {
                   >
                     <option value="">System default microphone</option>
                     {targets?.microphones.map((mic) => (
-                      <option key={mic} value={mic}>
-                        {mic}
+                      <option key={mic.id} value={mic.id}>
+                        {mic.label}
                       </option>
                     ))}
                   </select>

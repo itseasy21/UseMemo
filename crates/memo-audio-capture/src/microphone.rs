@@ -38,6 +38,98 @@ pub struct MicrophoneInfo {
     pub sample_format: String,
 }
 
+/// A selectable microphone with a stable backend identifier and a label suitable
+/// for people. `id` is the exact CPAL/ALSA device name used when opening the
+/// stream; `label` is presentation-only.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputDeviceInfo {
+    pub id: String,
+    pub label: String,
+    pub is_default: bool,
+}
+
+fn first_description_line(description: Option<&str>) -> Option<&str> {
+    description?
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+}
+
+fn presentation_label(id: &str, description: Option<&str>) -> String {
+    if let Some(desc) = first_description_line(description) {
+        if desc != id {
+            return desc.to_string();
+        }
+    }
+    match id {
+        "default" => "System default microphone".into(),
+        "pipewire" => "PipeWire input".into(),
+        "pulse" => "PulseAudio input".into(),
+        "sysdefault" => "System default input".into(),
+        other => other.into(),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn alsa_descriptions() -> std::collections::HashMap<String, String> {
+    let mut descriptions = std::collections::HashMap::new();
+    let Ok(hints) = alsa::device_name::HintIter::new_str(None, "pcm") else {
+        return descriptions;
+    };
+    for hint in hints {
+        let capture_hint = matches!(hint.direction, Some(alsa::Direction::Capture) | None);
+        if !capture_hint {
+            continue;
+        }
+        if let (Some(name), Some(desc)) = (hint.name, hint.desc) {
+            if let Some(label) = first_description_line(Some(&desc)) {
+                descriptions.insert(name, label.to_string());
+            }
+        }
+    }
+    descriptions
+}
+
+#[cfg(not(target_os = "linux"))]
+fn alsa_descriptions() -> std::collections::HashMap<String, String> {
+    std::collections::HashMap::new()
+}
+
+/// Input devices with stable backend IDs plus human-readable labels.
+pub fn list_input_device_info() -> AudioResult<Vec<InputDeviceInfo>> {
+    let host = cpal::default_host();
+    let default_name = host
+        .default_input_device()
+        .and_then(|device| device.name().ok());
+    let descriptions = alsa_descriptions();
+    let mut devices = Vec::new();
+    for id in list_input_devices()? {
+        let label = presentation_label(&id, descriptions.get(&id).map(String::as_str));
+        devices.push(InputDeviceInfo {
+            is_default: default_name.as_deref() == Some(id.as_str()),
+            id,
+            label,
+        });
+    }
+
+    let mut label_counts = std::collections::HashMap::<String, usize>::new();
+    for device in &devices {
+        *label_counts.entry(device.label.clone()).or_default() += 1;
+    }
+    for device in &mut devices {
+        if label_counts
+            .get(device.label.as_str())
+            .copied()
+            .unwrap_or(0)
+            > 1
+        {
+            device.label = format!("{} ({})", device.label, device.id);
+        }
+    }
+    Ok(devices)
+}
+
 /// Names of every input device the host exposes, in platform order.
 pub fn list_input_devices() -> AudioResult<Vec<String>> {
     let host = cpal::default_host();

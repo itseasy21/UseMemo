@@ -220,7 +220,7 @@ pub async fn set_screenshot_interval(
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureTargetsResponse {
-    pub microphones: Vec<String>,
+    pub microphones: Vec<memo_audio_capture::InputDeviceInfo>,
     pub visual_targets: Vec<VisualCaptureTarget>,
     pub active_target: CaptureTarget,
 }
@@ -237,7 +237,7 @@ pub async fn list_capture_targets(state: State<'_, AppState>) -> AppResult<Captu
     let capture = Arc::clone(&state.capture);
     let active_target = capture.target();
     let (microphones, visual_targets) = tokio::task::spawn_blocking(move || {
-        let mics = memo_audio_capture::microphone::list_input_devices().unwrap_or_default();
+        let mics = memo_audio_capture::microphone::list_input_device_info().unwrap_or_default();
         let visuals = capture.list_targets().unwrap_or_default();
         (mics, visuals)
     })
