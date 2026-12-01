@@ -286,6 +286,7 @@ export function RightAssistantPanel({
     if (!mobileSheet) return;
 
     if (event.key === "Escape") {
+      if (isImeComposing(event)) return;
       event.preventDefault();
       setRightPanelOpen(false);
       return;
