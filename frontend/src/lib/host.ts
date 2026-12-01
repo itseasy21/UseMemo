@@ -644,11 +644,13 @@ export function askAssistant(
   question: string,
   meetingId?: string | null,
   history: AssistantChatTurnInput[] = [],
+  streamId?: string,
 ) {
   return invokeHost<AssistantResponseRecord>("ask_assistant", {
     question,
     meetingId: meetingId ?? null,
     history,
+    streamId: streamId ?? null,
   });
 }
 

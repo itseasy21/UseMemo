@@ -22,6 +22,7 @@ import {
 } from "@/lib/demo-data";
 import { formatTimestamp } from "@/lib/format";
 import { askAssistant, listMeetings } from "@/lib/host";
+import { useAssistantToken } from "@/hooks/use-host-event";
 import { isImeComposing } from "@/lib/ime";
 import { searchVault } from "@/lib/search";
 import { formatHostError, isTauri } from "@/lib/tauri";
@@ -128,10 +129,12 @@ export function RightAssistantPanel({
 
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
+  const [streamText, setStreamText] = useState("");
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [scopeToMeeting, setScopeToMeeting] = useState(Boolean(meeting));
   const [mobileSheet, setMobileSheet] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const activeStreamRef = useRef<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -143,7 +146,13 @@ export function RightAssistantPanel({
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [turns, thinking]);
+  }, [turns, thinking, streamText]);
+
+  useAssistantToken((payload) => {
+    if (payload.streamId === activeStreamRef.current) {
+      setStreamText((current) => current + payload.delta);
+    }
+  });
 
   useEffect(() => {
     const desktopQuery = window.matchMedia("(min-width: 768px)");
@@ -186,6 +195,12 @@ export function RightAssistantPanel({
 
       const history = turns.slice(-10).map(({ role, text }) => ({ role, text }));
       const userTurn: ChatTurn = { id: `u-${Date.now()}`, role: "user", text: trimmed };
+      const streamId =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `stream-${Date.now()}`;
+      activeStreamRef.current = streamId;
+      setStreamText("");
       setTurns((current) => [...current, userTurn]);
       setInput("");
       setThinking(true);
@@ -201,7 +216,7 @@ export function RightAssistantPanel({
               const meetings = await listMeetings();
               effectiveMeetingId = meetings?.[0]?.id ?? null;
             }
-            const response = await askAssistant(trimmed, effectiveMeetingId, history);
+            const response = await askAssistant(trimmed, effectiveMeetingId, history, streamId);
             if (response) {
               setTurns((current) => [
                 ...current,
@@ -268,6 +283,8 @@ export function RightAssistantPanel({
           },
         ]);
       } finally {
+        activeStreamRef.current = null;
+        setStreamText("");
         setThinking(false);
       }
     },
@@ -464,6 +481,16 @@ export function RightAssistantPanel({
                   </div>
                 </div>
               ))}
+              {streamText && (
+                <div className="flex justify-start">
+                  <div className="max-w-[88%] rounded-3xl rounded-bl-md bg-[var(--glass-surface-subtle)] px-4 py-3 text-[13px] leading-6 text-text-primary">
+                    <span className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.1em] text-text-muted">
+                      On-device LLM
+                    </span>
+                    <p className="whitespace-pre-line">{streamText}</p>
+                  </div>
+                </div>
+              )}
               {thinking && (
                 <div className="flex items-center gap-2 text-[13px] text-text-muted">
                   <Loader2 className="size-4 animate-spin text-accent-primary" aria-hidden="true" />

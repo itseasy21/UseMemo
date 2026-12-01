@@ -6,6 +6,7 @@ import {
   HOST_EVENTS,
   listenEvent,
   type AsrProgressPayload,
+  type AssistantTokenPayload,
   type AsrSegmentDeltaPayload,
   type AudioLevelsPayload,
   type HostEventMap,
@@ -97,6 +98,13 @@ export function useModelDownloadProgress(
   enabled = true,
 ) {
   useHostEvent(HOST_EVENTS.modelDownloadProgress, handler, enabled);
+}
+
+export function useAssistantToken(
+  handler: (payload: AssistantTokenPayload) => void,
+  enabled = true,
+) {
+  useHostEvent(HOST_EVENTS.assistantToken, handler, enabled);
 }
 
 export function useMeetingChanged(
