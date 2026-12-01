@@ -26,7 +26,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const REPO_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+export const REPO_ROOT = path.resolve(
+  fileURLToPath(new URL("..", import.meta.url)),
+);
 
 export interface ThemeTokens {
   bgPrimary: string;
@@ -62,7 +64,13 @@ export interface CustomModelFileSpec {
 
 export interface CustomModelArtifactSpec {
   id: string;
-  role: "asr" | "fallback_asr" | "diarization_segmentation" | "speaker_embedding" | "slm" | "pro_slm";
+  role:
+    | "asr"
+    | "fallback_asr"
+    | "diarization_segmentation"
+    | "speaker_embedding"
+    | "slm"
+    | "pro_slm";
   repo: string;
   files: CustomModelFileSpec[];
   description: string;
@@ -140,7 +148,10 @@ export function isSafeCssValue(value: string): boolean {
 }
 
 function resolveCopyrightYear(manifest: BrandManifest): number {
-  if (Number.isInteger(manifest.copyrightYear) && (manifest.copyrightYear ?? 0) >= 2000) {
+  if (
+    Number.isInteger(manifest.copyrightYear) &&
+    (manifest.copyrightYear ?? 0) >= 2000
+  ) {
     return manifest.copyrightYear as number;
   }
   return 2026;
@@ -159,12 +170,17 @@ export function deepMerge<T>(base: T, overlay: unknown): T {
   for (const [key, value] of Object.entries(overlay)) {
     if (value === undefined) continue;
     const existing = result[key];
-    result[key] = isPlainObject(existing) && isPlainObject(value) ? deepMerge(existing, value) : value;
+    result[key] =
+      isPlainObject(existing) && isPlainObject(value)
+        ? deepMerge(existing, value)
+        : value;
   }
   return result as T;
 }
 
-export function loadManifest(options: { profile?: string; root?: string } = {}): BrandManifest {
+export function loadManifest(
+  options: { profile?: string; root?: string } = {},
+): BrandManifest {
   const root = options.root ?? REPO_ROOT;
   const basePath = path.join(root, "brand", "brand.config.json");
   const base = JSON.parse(fs.readFileSync(basePath, "utf8")) as BrandManifest;
@@ -173,15 +189,27 @@ export function loadManifest(options: { profile?: string; root?: string } = {}):
   if (!SLUG_RE.test(options.profile)) {
     throw new Error(`Invalid brand profile slug: ${options.profile}`);
   }
-  const profilePath = path.join(root, "brand", "profiles", `${options.profile}.json`);
+  const profilePath = path.join(
+    root,
+    "brand",
+    "profiles",
+    `${options.profile}.json`,
+  );
   if (!fs.existsSync(profilePath)) {
-    throw new Error(`Brand profile not found: ${path.relative(root, profilePath)}`);
+    throw new Error(
+      `Brand profile not found: ${path.relative(root, profilePath)}`,
+    );
   }
-  const profile = JSON.parse(fs.readFileSync(profilePath, "utf8")) as Partial<BrandManifest>;
+  const profile = JSON.parse(
+    fs.readFileSync(profilePath, "utf8"),
+  ) as Partial<BrandManifest>;
   return deepMerge(base, profile);
 }
 
-export function validateManifest(manifest: BrandManifest, root = REPO_ROOT): string[] {
+export function validateManifest(
+  manifest: BrandManifest,
+  root = REPO_ROOT,
+): string[] {
   const errors: string[] = [];
   const requiredStrings: Array<[string, unknown]> = [
     ["brandId", manifest.brandId],
@@ -196,7 +224,8 @@ export function validateManifest(manifest: BrandManifest, root = REPO_ROOT): str
     ["licenseType", manifest.licenseType],
   ];
   for (const [label, value] of requiredStrings) {
-    if (typeof value !== "string" || value.trim().length === 0) errors.push(`${label} must be a non-empty string`);
+    if (typeof value !== "string" || value.trim().length === 0)
+      errors.push(`${label} must be a non-empty string`);
   }
 
   if (!BRAND_ID_RE.test(manifest.brandId ?? "")) {
@@ -215,7 +244,9 @@ export function validateManifest(manifest: BrandManifest, root = REPO_ROOT): str
     errors.push("storageDirName must be a safe directory slug");
   }
   if (!/^[A-Za-z0-9_.-]+\.db$/.test(manifest.sqliteFileName ?? "")) {
-    errors.push("sqliteFileName must end in .db and contain no path separators");
+    errors.push(
+      "sqliteFileName must end in .db and contain no path separators",
+    );
   }
 
   const theme = manifest.theme;
@@ -243,7 +274,9 @@ export function validateManifest(manifest: BrandManifest, root = REPO_ROOT): str
       if (typeof tokens[key] !== "string" || !tokens[key].trim()) {
         errors.push(`theme.tokens.${mode}.${key} is required`);
       } else if (!isSafeCssValue(tokens[key])) {
-        errors.push(`theme.tokens.${mode}.${key} contains unsafe CSS characters`);
+        errors.push(
+          `theme.tokens.${mode}.${key} contains unsafe CSS characters`,
+        );
       }
     }
   }
@@ -252,14 +285,20 @@ export function validateManifest(manifest: BrandManifest, root = REPO_ROOT): str
   if (!assets) {
     errors.push("assets is required");
   } else {
-    for (const key of ["appIconSvg", "trayIconMonochrome", "wordmarkDark", "wordmarkLight"] as const) {
+    for (const key of [
+      "appIconSvg",
+      "trayIconMonochrome",
+      "wordmarkDark",
+      "wordmarkLight",
+    ] as const) {
       const assetPath = assets[key];
       if (typeof assetPath !== "string" || !assetPath.trim()) {
         errors.push(`assets.${key} is required`);
         continue;
       }
       const absolute = path.resolve(root, assetPath);
-      if (!fs.existsSync(absolute)) errors.push(`assets.${key} does not exist: ${assetPath}`);
+      if (!fs.existsSync(absolute))
+        errors.push(`assets.${key} does not exist: ${assetPath}`);
     }
   }
 
@@ -274,11 +313,14 @@ export function validateManifest(manifest: BrandManifest, root = REPO_ROOT): str
       "enableVoiceprintEnrollment",
       "enableGnuKeybindings",
     ] as const) {
-      if (typeof features[key] !== "boolean") errors.push(`features.${key} must be a boolean`);
+      if (typeof features[key] !== "boolean")
+        errors.push(`features.${key} must be a boolean`);
     }
     const interval = features.defaultScreenshotIntervalSec;
     if (!Number.isInteger(interval) || interval < 5 || interval > 3600) {
-      errors.push("features.defaultScreenshotIntervalSec must be an integer between 5 and 3600");
+      errors.push(
+        "features.defaultScreenshotIntervalSec must be an integer between 5 and 3600",
+      );
     }
   }
 
@@ -302,16 +344,30 @@ export function validateManifest(manifest: BrandManifest, root = REPO_ROOT): str
       errors.push("modelRegistry.hfBaseUrl must be HTTPS");
     }
     if (registry.artifacts !== undefined) {
-      if (!Array.isArray(registry.artifacts) || registry.artifacts.length === 0) {
-        errors.push("modelRegistry.artifacts must be a non-empty array when provided");
+      if (
+        !Array.isArray(registry.artifacts) ||
+        registry.artifacts.length === 0
+      ) {
+        errors.push(
+          "modelRegistry.artifacts must be a non-empty array when provided",
+        );
       } else {
         for (const art of registry.artifacts) {
-          if (!art.id || !art.repo || !Array.isArray(art.files) || art.files.length === 0) {
-            errors.push(`modelRegistry.artifacts entry ${art?.id ?? "<unnamed>"} is incomplete`);
+          if (
+            !art.id ||
+            !art.repo ||
+            !Array.isArray(art.files) ||
+            art.files.length === 0
+          ) {
+            errors.push(
+              `modelRegistry.artifacts entry ${art?.id ?? "<unnamed>"} is incomplete`,
+            );
           }
           for (const f of art.files ?? []) {
             if (!/^[a-f0-9]{64}$/i.test(f.sha256 ?? "")) {
-              errors.push(`modelRegistry.artifacts.${art.id}.${f.filename} must have a 64-hex sha256`);
+              errors.push(
+                `modelRegistry.artifacts.${art.id}.${f.filename} must have a 64-hex sha256`,
+              );
             }
           }
         }
@@ -321,18 +377,28 @@ export function validateManifest(manifest: BrandManifest, root = REPO_ROOT): str
 
   if (manifest.synthesisTemplate !== undefined) {
     const tpl = manifest.synthesisTemplate;
-    if (!tpl.name?.trim() || !Array.isArray(tpl.sections) || tpl.sections.length === 0) {
-      errors.push("synthesisTemplate must specify a name and at least one section");
+    if (
+      !tpl.name?.trim() ||
+      !Array.isArray(tpl.sections) ||
+      tpl.sections.length === 0
+    ) {
+      errors.push(
+        "synthesisTemplate must specify a name and at least one section",
+      );
     } else {
       for (const sec of tpl.sections) {
         if (!/^[a-z][a-zA-Z0-9_-]{0,48}$/.test(sec.key ?? "")) {
           errors.push(`synthesisTemplate section key "${sec.key}" is invalid`);
         }
         if (!sec.label?.trim()) {
-          errors.push(`synthesisTemplate section "${sec.key}" requires a label`);
+          errors.push(
+            `synthesisTemplate section "${sec.key}" requires a label`,
+          );
         }
         if (!["bullets", "decisions", "actions"].includes(sec.kind)) {
-          errors.push(`synthesisTemplate section "${sec.key}" kind must be bullets, decisions, or actions`);
+          errors.push(
+            `synthesisTemplate section "${sec.key}" kind must be bullets, decisions, or actions`,
+          );
         }
       }
     }
@@ -348,12 +414,17 @@ function json(value: unknown): string {
 function rustString(value: string): string {
   const encoded = JSON.stringify(value);
   if (encoded.includes("\\u")) {
-    throw new Error(`Rust codegen does not support non-BMP/escaped characters yet: ${value}`);
+    throw new Error(
+      `Rust codegen does not support non-BMP/escaped characters yet: ${value}`,
+    );
   }
   return encoded;
 }
 
-export function renderTauriConfig(manifest: BrandManifest, version = "0.1.0"): string {
+export function renderTauriConfig(
+  manifest: BrandManifest,
+  version = "0.1.0",
+): string {
   const themeName = manifest.theme.defaultMode === "dark" ? "Dark" : "Light";
   const config = {
     $schema: "https://schema.tauri.app/config/2",
@@ -477,8 +548,8 @@ export function renderTauriConfig(manifest: BrandManifest, version = "0.1.0"): s
         webviewInstallMode: { type: "embedBootstrapper", silent: true },
       },
       linux: {
-        deb: { depends: ["libvulkan1"] },
-        rpm: { depends: ["vulkan-loader"] },
+        deb: { depends: ["libvulkan1", "xdg-utils"] },
+        rpm: { depends: ["vulkan-loader", "xdg-utils"] },
         appimage: { bundleMediaFramework: false },
       },
       createUpdaterArtifacts: false,
@@ -493,7 +564,10 @@ export function renderTauriConfig(manifest: BrandManifest, version = "0.1.0"): s
 }
 
 function xmlEscape(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
 /**
@@ -604,7 +678,8 @@ export const BRAND_ASSETS = BRAND.assets;
 }
 
 export function renderBrandTokensCss(manifest: BrandManifest): string {
-  const varName = (token: string) => `--brand-${token.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`;
+  const varName = (token: string) =>
+    `--brand-${token.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`;
   const modeBlock = (mode: "dark" | "light") => {
     const tokens = manifest.theme.tokens[mode];
     return [
@@ -612,7 +687,10 @@ export function renderBrandTokensCss(manifest: BrandManifest): string {
     ].join("\n");
   };
   const themeMap = [
-    ...TOKEN_KEYS.map((key) => `  --color-${key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}: var(${varName(key)});`),
+    ...TOKEN_KEYS.map(
+      (key) =>
+        `  --color-${key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}: var(${varName(key)});`,
+    ),
     `  --font-sans: var(--brand-font-sans);`,
     `  --font-mono: var(--brand-font-mono);`,
     `  --radius-brand: var(--brand-radius);`,
@@ -643,7 +721,10 @@ ${themeMap}
 export function renderGeneratedBrandRs(manifest: BrandManifest): string {
   const features = manifest.features;
   const tokenTuples = (mode: "dark" | "light") =>
-    TOKEN_KEYS.map((key) => `    (${rustString(key)}, ${rustString(manifest.theme.tokens[mode][key])}),`).join("\n");
+    TOKEN_KEYS.map(
+      (key) =>
+        `    (${rustString(key)}, ${rustString(manifest.theme.tokens[mode][key])}),`,
+    ).join("\n");
 
   return `// AUTO-GENERATED by scripts/apply-brand.ts - do not edit by hand.
 #![allow(dead_code)]
@@ -724,19 +805,56 @@ export function renderMobileTauriConfig(manifest: BrandManifest): string {
   });
 }
 
-export function generateTextFiles(manifest: BrandManifest, root = REPO_ROOT, version = "0.1.0"): GeneratedFile[] {
+export function generateTextFiles(
+  manifest: BrandManifest,
+  root = REPO_ROOT,
+  version = "0.1.0",
+): GeneratedFile[] {
   return [
-    { relativePath: "frontend/src-tauri/tauri.conf.json", content: renderTauriConfig(manifest, version) },
-    { relativePath: "frontend/src-tauri/tauri.android.conf.json", content: renderMobileTauriConfig(manifest) },
-    { relativePath: "frontend/src-tauri/tauri.ios.conf.json", content: renderMobileTauriConfig(manifest) },
-    { relativePath: "frontend/src-tauri/Info.plist", content: renderInfoPlist(manifest) },
-    { relativePath: "frontend/src-tauri/Info.ios.plist", content: renderInfoIosPlist(manifest) },
-    { relativePath: "frontend/src-tauri/capabilities/default.json", content: renderCapabilities(manifest) },
-    { relativePath: "frontend/src-tauri/resources/brand.config.json", content: json(manifest) },
-    { relativePath: "frontend/src-tauri/src/generated_brand.rs", content: renderGeneratedBrandRs(manifest) },
-    { relativePath: "frontend/src/generated/brand.ts", content: renderBrandTs(manifest) },
-    { relativePath: "frontend/src/styles/brand-tokens.css", content: renderBrandTokensCss(manifest) },
-    { relativePath: "brand/generated/brand.resolved.json", content: json(manifest) },
+    {
+      relativePath: "frontend/src-tauri/tauri.conf.json",
+      content: renderTauriConfig(manifest, version),
+    },
+    {
+      relativePath: "frontend/src-tauri/tauri.android.conf.json",
+      content: renderMobileTauriConfig(manifest),
+    },
+    {
+      relativePath: "frontend/src-tauri/tauri.ios.conf.json",
+      content: renderMobileTauriConfig(manifest),
+    },
+    {
+      relativePath: "frontend/src-tauri/Info.plist",
+      content: renderInfoPlist(manifest),
+    },
+    {
+      relativePath: "frontend/src-tauri/Info.ios.plist",
+      content: renderInfoIosPlist(manifest),
+    },
+    {
+      relativePath: "frontend/src-tauri/capabilities/default.json",
+      content: renderCapabilities(manifest),
+    },
+    {
+      relativePath: "frontend/src-tauri/resources/brand.config.json",
+      content: json(manifest),
+    },
+    {
+      relativePath: "frontend/src-tauri/src/generated_brand.rs",
+      content: renderGeneratedBrandRs(manifest),
+    },
+    {
+      relativePath: "frontend/src/generated/brand.ts",
+      content: renderBrandTs(manifest),
+    },
+    {
+      relativePath: "frontend/src/styles/brand-tokens.css",
+      content: renderBrandTokensCss(manifest),
+    },
+    {
+      relativePath: "brand/generated/brand.resolved.json",
+      content: json(manifest),
+    },
   ];
 }
 
@@ -744,11 +862,17 @@ export function normalizeEol(text: string): string {
   return text.replace(/\r\n/g, "\n");
 }
 
-function writeIfChanged(absolutePath: string, content: string, checkOnly: boolean): boolean {
+function writeIfChanged(
+  absolutePath: string,
+  content: string,
+  checkOnly: boolean,
+): boolean {
   const exists = fs.existsSync(absolutePath);
   // Generated content always uses LF; on Windows, git may check files out
   // with CRLF, so compare with line endings normalized.
-  const previous = exists ? normalizeEol(fs.readFileSync(absolutePath, "utf8")) : null;
+  const previous = exists
+    ? normalizeEol(fs.readFileSync(absolutePath, "utf8"))
+    : null;
   if (previous === content) return false;
   if (!checkOnly) {
     fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
@@ -762,7 +886,9 @@ function writeIfChanged(absolutePath: string, content: string, checkOnly: boolea
  * (`16x16`, `32x32`, `48x48`, `256x256`) so builds on macOS, Linux, and Windows
  * never skip `icon.ico`.
  */
-export function encodeIcoFromPngs(frames: Array<{ size: number; png: Buffer }>): Buffer {
+export function encodeIcoFromPngs(
+  frames: Array<{ size: number; png: Buffer }>,
+): Buffer {
   const header = Buffer.alloc(6);
   header.writeUInt16LE(0, 0); // Reserved
   header.writeUInt16LE(1, 2); // Type = 1 (ICO)
@@ -789,7 +915,10 @@ export function encodeIcoFromPngs(frames: Array<{ size: number; png: Buffer }>):
   return Buffer.concat([header, directory, ...frames.map((f) => f.png)]);
 }
 
-function computeIconInputsDigest(manifest: BrandManifest, root: string): string {
+function computeIconInputsDigest(
+  manifest: BrandManifest,
+  root: string,
+): string {
   const hash = createHash("sha256");
   for (const rel of [
     manifest.assets.appIconSvg,
@@ -808,7 +937,11 @@ function computeIconInputsDigest(manifest: BrandManifest, root: string): string 
   return hash.digest("hex");
 }
 
-function syncBrandPublicAssets(manifest: BrandManifest, root: string, checkOnly: boolean): string[] {
+function syncBrandPublicAssets(
+  manifest: BrandManifest,
+  root: string,
+  checkOnly: boolean,
+): string[] {
   const stale: string[] = [];
   const pairs: Array<[string, string]> = [
     [manifest.assets.wordmarkDark, "frontend/public/brand/wordmark-dark.svg"],
@@ -833,20 +966,33 @@ function syncBrandPublicAssets(manifest: BrandManifest, root: string, checkOnly:
 
 async function renderPngBuffer(svgPath: string, size: number): Promise<Buffer> {
   const { default: sharp } = await import("sharp");
-  return sharp(svgPath, { density: 384 }).resize(size, size, { fit: "contain" }).png().toBuffer();
+  return sharp(svgPath, { density: 384 })
+    .resize(size, size, { fit: "contain" })
+    .png()
+    .toBuffer();
 }
 
-async function renderPng(svgPath: string, size: number, outputPath: string): Promise<void> {
+async function renderPng(
+  svgPath: string,
+  size: number,
+  outputPath: string,
+): Promise<void> {
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, await renderPngBuffer(svgPath, size));
 }
 
-async function generateIcons(manifest: BrandManifest, root: string, checkOnly: boolean): Promise<string[]> {
+async function generateIcons(
+  manifest: BrandManifest,
+  root: string,
+  checkOnly: boolean,
+): Promise<string[]> {
   const iconsDir = path.join(root, "frontend/src-tauri/icons");
   const svgPath = path.resolve(root, manifest.assets.appIconSvg);
   const stampPath = path.join(iconsDir, ".source-sha256");
   const expectedDigest = computeIconInputsDigest(manifest, root);
-  const currentDigest = fs.existsSync(stampPath) ? fs.readFileSync(stampPath, "utf8").trim() : null;
+  const currentDigest = fs.existsSync(stampPath)
+    ? fs.readFileSync(stampPath, "utf8").trim()
+    : null;
 
   const stale: string[] = [];
   const required = [
@@ -858,9 +1004,14 @@ async function generateIcons(manifest: BrandManifest, root: string, checkOnly: b
     "icon.ico",
   ];
   for (const file of required) {
-    if (!fs.existsSync(path.join(iconsDir, file))) stale.push(`frontend/src-tauri/icons/${file}`);
+    if (!fs.existsSync(path.join(iconsDir, file)))
+      stale.push(`frontend/src-tauri/icons/${file}`);
   }
-  if (currentDigest !== null && currentDigest !== expectedDigest && stale.length === 0) {
+  if (
+    currentDigest !== null &&
+    currentDigest !== expectedDigest &&
+    stale.length === 0
+  ) {
     stale.push("frontend/src-tauri/icons/.source-sha256");
   }
 
@@ -884,7 +1035,9 @@ async function generateIcons(manifest: BrandManifest, root: string, checkOnly: b
       env: { ...process.env },
     });
     if (result.status !== 0) {
-      console.warn(`warning: tauri icon failed, falling back to sharp (${result.stderr || result.stdout})`);
+      console.warn(
+        `warning: tauri icon failed, falling back to sharp (${result.stderr || result.stdout})`,
+      );
     }
   }
 
@@ -901,9 +1054,15 @@ async function generateIcons(manifest: BrandManifest, root: string, checkOnly: b
         png: await renderPngBuffer(svgPath, size),
       })),
     );
-    fs.writeFileSync(path.join(iconsDir, "icon.ico"), encodeIcoFromPngs(icoFrames));
+    fs.writeFileSync(
+      path.join(iconsDir, "icon.ico"),
+      encodeIcoFromPngs(icoFrames),
+    );
 
-    const traySvg = path.resolve(root, manifest.assets.trayIconMonochrome.replace(/\.png$/i, ".svg"));
+    const traySvg = path.resolve(
+      root,
+      manifest.assets.trayIconMonochrome.replace(/\.png$/i, ".svg"),
+    );
     if (fs.existsSync(traySvg)) {
       const trayPng = path.resolve(root, manifest.assets.trayIconMonochrome);
       await renderPng(traySvg, 32, trayPng);
@@ -928,24 +1087,34 @@ async function generateIcons(manifest: BrandManifest, root: string, checkOnly: b
         ["icon_512x512.png", 512],
         ["icon_512x512@2x.png", 1024],
       ];
-      for (const [name, size] of entries) await renderPng(svgPath, size, path.join(iconset, name));
-      const icns = spawnSync("iconutil", ["-c", "icns", iconset, "-o", path.join(iconsDir, "icon.icns")], {
-        encoding: "utf8",
-      });
-      if (icns.status !== 0) console.warn(`warning: iconutil failed (${icns.stderr})`);
+      for (const [name, size] of entries)
+        await renderPng(svgPath, size, path.join(iconset, name));
+      const icns = spawnSync(
+        "iconutil",
+        ["-c", "icns", iconset, "-o", path.join(iconsDir, "icon.icns")],
+        {
+          encoding: "utf8",
+        },
+      );
+      if (icns.status !== 0)
+        console.warn(`warning: iconutil failed (${icns.stderr})`);
       fs.rmSync(iconset, { recursive: true, force: true });
     }
 
     fs.writeFileSync(stampPath, `${expectedDigest}\n`, "utf8");
   } catch (error) {
-    console.warn(`warning: icon generation incomplete: ${(error as Error).message}`);
+    console.warn(
+      `warning: icon generation incomplete: ${(error as Error).message}`,
+    );
   }
   return stale;
 }
 
 function readVersion(root: string): string {
   try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { version?: string };
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(root, "package.json"), "utf8"),
+    ) as { version?: string };
     return pkg.version ?? "0.1.0";
   } catch {
     return "0.1.0";
@@ -965,7 +1134,9 @@ export interface ApplyResult {
   writtenFiles: string[];
 }
 
-export async function applyBrand(options: ApplyOptions = {}): Promise<ApplyResult> {
+export async function applyBrand(
+  options: ApplyOptions = {},
+): Promise<ApplyResult> {
   const root = options.root ?? REPO_ROOT;
   const checkOnly = options.check ?? false;
   const manifest = loadManifest({ profile: options.profile, root });
@@ -978,7 +1149,11 @@ export async function applyBrand(options: ApplyOptions = {}): Promise<ApplyResul
   const staleFiles: string[] = [];
   const writtenFiles: string[] = [];
   for (const file of generateTextFiles(manifest, root, version)) {
-    const changed = writeIfChanged(path.join(root, file.relativePath), file.content, checkOnly);
+    const changed = writeIfChanged(
+      path.join(root, file.relativePath),
+      file.content,
+      checkOnly,
+    );
     if (changed) {
       staleFiles.push(file.relativePath);
       if (!checkOnly) writtenFiles.push(file.relativePath);
@@ -996,7 +1171,9 @@ export async function applyBrand(options: ApplyOptions = {}): Promise<ApplyResul
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  const profile = args.find((arg) => arg.startsWith("--profile="))?.slice("--profile=".length);
+  const profile = args
+    .find((arg) => arg.startsWith("--profile="))
+    ?.slice("--profile=".length);
   const check = args.includes("--check");
   const skipIcons = args.includes("--no-icons");
 
@@ -1009,10 +1186,14 @@ async function main(): Promise<void> {
         process.exitCode = 1;
         return;
       }
-      console.log(`Brand outputs are current for ${result.manifest.productName}.`);
+      console.log(
+        `Brand outputs are current for ${result.manifest.productName}.`,
+      );
       return;
     }
-    console.log(`Applied brand ${result.manifest.productName} (${result.manifest.brandId}).`);
+    console.log(
+      `Applied brand ${result.manifest.productName} (${result.manifest.brandId}).`,
+    );
     if (result.writtenFiles.length === 0) {
       console.log("All generated files were already current.");
     } else {
@@ -1025,7 +1206,8 @@ async function main(): Promise<void> {
 }
 
 const invokedDirectly =
-  process.argv[1] !== undefined && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+  process.argv[1] !== undefined &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 if (invokedDirectly) {
   await main();
 }
