@@ -56,11 +56,18 @@ test("preferred download detection avoids mobile devices and ambiguous Macs", ()
     windowsMsi: { name: "windows-msi" },
     linuxAppImage: { name: "linux-appimage" },
   };
-  const detect = (navigator: object) =>
-    vm.runInNewContext(`${source}; detectPreferredAsset(assets)`, { navigator, assets });
+  const detect = (navigator: object, availableAssets = assets) =>
+    vm.runInNewContext(`${source}; detectPreferredAsset(assets)`, { navigator, assets: availableAssets });
 
   assert.equal(
     detect({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", platform: "MacIntel", maxTouchPoints: 0 }),
+    null,
+  );
+  assert.equal(
+    detect(
+      { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", platform: "MacIntel", maxTouchPoints: 0 },
+      { ...assets, macIntel: undefined },
+    ),
     null,
   );
   assert.equal(

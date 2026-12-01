@@ -1157,10 +1157,9 @@
         if (ua.includes("windows")) return assets.windowsMsi || assets.windowsExe;
         if (platform.includes("mac") || ua.includes("mac os x")) {
           // Mac browsers intentionally report "MacIntel" on Apple silicon too.
-          // Unless the release has only one Mac artifact, send people to the
-          // release page rather than downloading a build their Mac cannot run.
-          const macAssets = [assets.macArm, assets.macIntel].filter(Boolean);
-          return macAssets.length === 1 ? macAssets[0] : null;
+          // Never auto-select a Mac build: even a release with only one artifact
+          // may be the wrong architecture for this visitor.
+          return null;
         }
         if (ua.includes("linux")) return assets.linuxAppImage || assets.linuxDeb || assets.linuxRpm;
         return null;
