@@ -160,12 +160,31 @@ fn html_escape(raw: &str) -> String {
         .replace('"', "&quot;")
 }
 
+fn has_url_scheme(value: &str) -> bool {
+    let scheme_end = value
+        .char_indices()
+        .find_map(|(index, character)| match character {
+            '/' | '\\' | '?' | '#' => Some(index),
+            ':' => return Some(index),
+            _ => None,
+        });
+    let Some(colon) = value.find(':') else {
+        return false;
+    };
+    if scheme_end != Some(colon) {
+        return false;
+    }
+    let mut chars = value[..colon].chars();
+    matches!(chars.next(), Some(first) if first.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+}
+
 fn is_remote_image_url(url: &str) -> bool {
     let trimmed = url.trim();
     if trimmed.to_ascii_lowercase().starts_with("data:") {
         return false;
     }
-    trimmed.contains(':') || trimmed.starts_with('/') || trimmed.starts_with('\\')
+    has_url_scheme(trimmed) || trimmed.starts_with('/') || trimmed.starts_with('\\')
 }
 
 fn render_html_document(product_name: &str, title: &str, markdown: &str) -> String {
@@ -239,7 +258,7 @@ fn escape_markdown_plain_text(text: &str) -> String {
         if line_index > 0 {
             escaped.push('\n');
         }
-        if line.trim().is_empty() {
+        if line.chars().all(|c| c == ' ' || c == '\t') {
             paragraph_open = false;
             continue;
         }
@@ -952,6 +971,15 @@ mod tests {
         let escaped = escape_markdown_plain_text("Excerpt:\n\n    C:\\tmp\\release");
         assert!(escaped.contains("    C:\\tmp\\release"));
         assert!(!escaped.contains("    C:\\\\tmp"));
+        let ideographic = escape_markdown_plain_text("first\n\u{3000}\n    still prose");
+        assert!(ideographic.contains("\u{3000}"));
+        assert!(ideographic.contains("    still prose"));
+    }
+
+    #[test]
+    fn relative_image_paths_may_contain_colons() {
+        assert!(!is_remote_image_url("./assets/slide:02.png"));
+        assert!(is_remote_image_url("https:\\\\example.com/pixel.png"));
     }
 
     #[test]
