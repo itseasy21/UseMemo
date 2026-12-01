@@ -1145,6 +1145,11 @@ pub async fn export_all_meetings(
     };
 
     for meeting in meetings {
+        match state.db.get_meeting(&meeting.id).await {
+            Ok(_) => {}
+            Err(AppError::NotFound(_)) => continue,
+            Err(error) => return Err(error),
+        }
         let notes = state.db.list_note_blocks(&meeting.id).await?;
         let transcript = state.db.list_transcript(&meeting.id).await?;
         let screenshots = state.db.list_screenshots(&meeting.id).await?;
@@ -1153,6 +1158,7 @@ pub async fn export_all_meetings(
         let root = vault_root.clone();
         let exported_at_ms = Utc::now().timestamp_millis();
         let title = meeting.title.clone();
+        let meeting_id = meeting.id.clone();
         let result = tokio::task::spawn_blocking(move || {
             crate::export::export_meeting(crate::export::ExportMeeting {
                 brand: &brand,
@@ -1167,10 +1173,25 @@ pub async fn export_all_meetings(
         })
         .await;
         match result {
-            Ok(Ok(item)) => {
-                outcome.exported += 1;
-                outcome.copied_images = outcome.copied_images.saturating_add(item.copied_images);
-            }
+            Ok(Ok(item)) => match state.db.get_meeting(&meeting_id).await {
+                Ok(_) => {
+                    outcome.exported += 1;
+                    outcome.copied_images =
+                        outcome.copied_images.saturating_add(item.copied_images);
+                }
+                Err(AppError::NotFound(_)) => {
+                    let folder = item.folder.clone();
+                    let cleanup =
+                        tokio::task::spawn_blocking(move || std::fs::remove_dir_all(folder)).await;
+                    if matches!(cleanup, Ok(Err(_)) | Err(_)) {
+                        outcome.failed += 1;
+                        outcome
+                            .errors
+                            .push(format!("{title}: exported bundle cleanup failed"));
+                    }
+                }
+                Err(error) => return Err(error),
+            },
             Ok(Err(error)) => {
                 outcome.failed += 1;
                 outcome.errors.push(format!("{title}: {error}"));
