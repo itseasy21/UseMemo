@@ -233,10 +233,26 @@ fn starts_with_code_fence(content: &str) -> bool {
 
 fn escape_markdown_plain_text(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len() + 16);
+    let mut paragraph_open = false;
+    let mut indented_code = false;
     for (line_index, line) in text.lines().enumerate() {
         if line_index > 0 {
             escaped.push('\n');
         }
+        if line.trim().is_empty() {
+            paragraph_open = false;
+            continue;
+        }
+
+        let leading_spaces = line.chars().take_while(|c| *c == ' ').count();
+        let indented = leading_spaces >= 4 || line.starts_with('\t');
+        if indented && (!paragraph_open || indented_code) {
+            indented_code = true;
+            escaped.push_str(line);
+            continue;
+        }
+        indented_code = false;
+
         let leading_ws = line.len() - line.trim_start().len();
         let content = &line[leading_ws..];
         let leading_digits = content.chars().take_while(|c| c.is_ascii_digit()).count();
@@ -254,6 +270,7 @@ fn escape_markdown_plain_text(text: &str) -> String {
             }
             escaped.push(character);
         }
+        paragraph_open = true;
     }
     escaped
 }
@@ -928,6 +945,13 @@ mod tests {
         assert!(html.contains("<img src=\"shots/"));
         assert!(html.contains("external image omitted"));
         assert!(!html.contains("<img src=\"https://example.com/pixel.png"));
+    }
+
+    #[test]
+    fn indented_transcript_code_keeps_literal_backslashes() {
+        let escaped = escape_markdown_plain_text("Excerpt:\n\n    C:\\tmp\\release");
+        assert!(escaped.contains("    C:\\tmp\\release"));
+        assert!(!escaped.contains("    C:\\\\tmp"));
     }
 
     #[test]
