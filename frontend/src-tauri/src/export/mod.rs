@@ -14,6 +14,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -41,6 +42,8 @@ pub struct ExportOutcome {
     pub folder: String,
     pub markdown_path: String,
     pub markdown_bytes: usize,
+    pub html_path: String,
+    pub html_bytes: usize,
     pub copied_images: usize,
     pub missing_images: Vec<String>,
 }
@@ -95,10 +98,20 @@ pub fn export_meeting(input: ExportMeeting<'_>) -> AppResult<ExportOutcome> {
     let markdown_path = folder.join("index.md");
     write_atomic(&markdown_path, markdown.as_bytes())?;
 
+    let html = render_html_document(
+        &input.brand.manifest().product_name,
+        &meeting.title,
+        &markdown,
+    );
+    let html_path = folder.join("index.html");
+    write_atomic(&html_path, html.as_bytes())?;
+
     Ok(ExportOutcome {
         folder: folder.to_string_lossy().into_owned(),
         markdown_path: markdown_path.to_string_lossy().into_owned(),
         markdown_bytes: markdown.len(),
+        html_path: html_path.to_string_lossy().into_owned(),
+        html_bytes: html.len(),
         copied_images: copied,
         missing_images: missing,
     })
@@ -121,6 +134,164 @@ pub fn meeting_folder(vault_root: &Path, meeting: &Meeting) -> PathBuf {
     vault_root
         .join("meetings")
         .join(format!("{date}-{slug}-{id_suffix}"))
+}
+
+fn markdown_body(markdown: &str) -> &str {
+    if !markdown.starts_with(
+        "---
+",
+    ) {
+        return markdown;
+    }
+    markdown[4..]
+        .find(
+            "
+---
+",
+        )
+        .map(|end| markdown[4 + end + 5..].trim_start())
+        .unwrap_or(markdown)
+}
+
+fn html_escape(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn has_url_scheme(value: &str) -> bool {
+    let scheme_end = value
+        .char_indices()
+        .find_map(|(index, character)| match character {
+            '/' | '\\' | '?' | '#' => Some(index),
+            ':' => Some(index),
+            _ => None,
+        });
+    let Some(colon) = value.find(':') else {
+        return false;
+    };
+    if scheme_end != Some(colon) {
+        return false;
+    }
+    let mut chars = value[..colon].chars();
+    matches!(chars.next(), Some(first) if first.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+}
+
+fn is_remote_image_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.to_ascii_lowercase().starts_with("data:") {
+        return false;
+    }
+    has_url_scheme(trimmed) || trimmed.starts_with('/') || trimmed.starts_with('\\')
+}
+
+fn render_html_document(product_name: &str, title: &str, markdown: &str) -> String {
+    use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+
+    let mut options = Options::empty();
+    options.insert(Options::ENABLE_TABLES);
+    options.insert(Options::ENABLE_STRIKETHROUGH);
+    let mut skipping_remote_image = false;
+    let parser =
+        Parser::new_ext(markdown_body(markdown), options).filter_map(|event| match event {
+            Event::Start(Tag::Image { dest_url, .. }) if is_remote_image_url(&dest_url) => {
+                skipping_remote_image = true;
+                Some(Event::Text(
+                    format!("[external image omitted: {dest_url}]").into(),
+                ))
+            }
+            Event::End(TagEnd::Image) if skipping_remote_image => {
+                skipping_remote_image = false;
+                None
+            }
+            _ if skipping_remote_image => None,
+            Event::Html(raw) | Event::InlineHtml(raw) => Some(Event::Text(raw)),
+            other => Some(other),
+        });
+    let mut body = String::new();
+    pulldown_cmark::html::push_html(&mut body, parser);
+    let escaped_title = html_escape(title.trim());
+    let escaped_product = html_escape(product_name);
+    format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{escaped_title} · {escaped_product}</title>
+<style>
+:root {{ color-scheme: light dark; }}
+body {{ margin: 0 auto; max-width: 860px; padding: 48px 24px; font-family: Inter, ui-sans-serif, system-ui, sans-serif; line-height: 1.65; background: light-dark(#f8fafc, #0b1020); color: light-dark(#172033, #e5edf8); }}
+main {{ border: 1px solid light-dark(#dbe3ef, #26334d); border-radius: 24px; padding: 40px; background: light-dark(white, #111a2e); }}
+h1 {{ margin-top: 0; line-height: 1.15; letter-spacing: -0.03em; }}
+h2 {{ margin-top: 2rem; border-top: 1px solid light-dark(#e3e9f2, #26334d); padding-top: 1.5rem; }}
+table {{ width: 100%; border-collapse: collapse; font-size: 0.94rem; }}
+th, td {{ border: 1px solid light-dark(#dbe3ef, #26334d); padding: 8px 10px; text-align: left; vertical-align: top; }}
+img {{ display: block; max-width: 100%; height: auto; border-radius: 12px; border: 1px solid light-dark(#dbe3ef, #26334d); }}
+code {{ font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.92em; }}
+footer {{ margin-top: 40px; color: light-dark(#64748b, #94a3b8); font-size: 0.86rem; }}
+</style>
+</head>
+<body>
+<main>
+{body}
+<footer>Exported locally by {escaped_product}. No network services are used by this document.</footer>
+</main>
+</body>
+</html>
+"#
+    )
+}
+
+fn starts_with_code_fence(content: &str) -> bool {
+    let trimmed = content.trim_start();
+    trimmed.starts_with("```") || trimmed.starts_with("~~~")
+}
+
+fn escape_markdown_plain_text(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len() + 16);
+    let mut paragraph_open = false;
+    let mut indented_code = false;
+    for (line_index, line) in text.lines().enumerate() {
+        if line_index > 0 {
+            escaped.push('\n');
+        }
+        if line.chars().all(|c| c == ' ' || c == '\t') {
+            paragraph_open = false;
+            continue;
+        }
+
+        let leading_spaces = line.chars().take_while(|c| *c == ' ').count();
+        let indented = leading_spaces >= 4 || line.starts_with('\t');
+        if indented && (!paragraph_open || indented_code) {
+            indented_code = true;
+            escaped.push_str(line);
+            continue;
+        }
+        indented_code = false;
+
+        let leading_ws = line.len() - line.trim_start().len();
+        let content = &line[leading_ws..];
+        let leading_digits = content.chars().take_while(|c| c.is_ascii_digit()).count();
+        for (index, character) in line.chars().enumerate() {
+            let inline_marker = matches!(
+                character,
+                '\\' | '`' | '*' | '_' | '[' | ']' | '<' | '>' | '!' | '|' | '&'
+            );
+            let block_marker = index == leading_ws && matches!(character, '#' | '-' | '+' | '=');
+            let ordered_marker = leading_digits > 0
+                && index == leading_ws + leading_digits
+                && matches!(character, '.' | ')');
+            if inline_marker || block_marker || ordered_marker {
+                escaped.push('\\');
+            }
+            escaped.push(character);
+        }
+        paragraph_open = true;
+    }
+    escaped
 }
 
 fn render_markdown(input: &ExportMeeting<'_>, images: &[PreparedImage]) -> String {
@@ -293,6 +464,13 @@ fn render_markdown(input: &ExportMeeting<'_>, images: &[PreparedImage]) -> Strin
                 "heading" => out.push_str(&format!("### {}\n\n", note.content_md.trim())),
                 "quote" => out.push_str(&format!("> {}\n\n", note.content_md.trim())),
                 "bullet" => out.push_str(&format!("- {}\n", note.content_md.trim())),
+                _ if prefix.is_some() && starts_with_code_fence(&note.content_md) => {
+                    out.push_str(&format!(
+                        "{}\n\n{}\n\n",
+                        prefix.as_deref().unwrap_or(""),
+                        note.content_md.trim()
+                    ));
+                }
                 _ => out.push_str(&format!(
                     "{}{}\n\n",
                     prefix.as_deref().unwrap_or(""),
@@ -316,7 +494,7 @@ fn render_markdown(input: &ExportMeeting<'_>, images: &[PreparedImage]) -> Strin
                 format_timestamp(segment.end_ms.max(segment.start_ms)),
                 speaker,
                 segment.audio_channel,
-                segment.text.trim()
+                escape_markdown_plain_text(segment.text.trim())
             ));
         }
     }
@@ -461,11 +639,22 @@ fn format_timestamp(ms: i64) -> String {
     crate::synthesis::evidence::format_timestamp(ms)
 }
 
+static EXPORT_TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
+
 fn write_atomic(path: &Path, contents: &[u8]) -> AppResult<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let temporary = path.with_extension("md.tmp");
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("export");
+    let sequence = EXPORT_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let temporary = path.with_file_name(format!(
+        ".{file_name}.{}.{}.tmp",
+        std::process::id(),
+        sequence
+    ));
     fs::write(&temporary, contents)?;
     if fs::rename(&temporary, path).is_err() {
         let _ = fs::remove_file(path);
@@ -636,6 +825,14 @@ mod tests {
         assert!(markdown.contains("**[00:00-00:08] Alice**"));
         assert!(markdown.contains("## Screenshots"));
         assert_eq!(markdown.matches("](shots/").count(), 4);
+        assert_eq!(
+            Path::new(&outcome.html_path),
+            Path::new(&outcome.folder).join("index.html")
+        );
+        let html = fs::read_to_string(&outcome.html_path).unwrap();
+        assert!(html.contains("<table>"));
+        assert!(html.contains("<img src=\"shots/"));
+        assert!(html.contains("Exported locally by"));
         assert!(!markdown.contains(&format!(
             "{} {}",
             brand.manifest().company_name,
@@ -716,6 +913,84 @@ mod tests {
                 "/vault/meetings/2025-11-14-design-review-q4-0190f3a1aaaabbbbccccddddeeeeffff"
             )
         );
+    }
+
+    #[test]
+    fn html_export_escapes_embedded_markup() {
+        let html = render_html_document(
+            "UseMemo",
+            "Unsafe <title>",
+            "---\ntitle: test\n---\n\n# Hello\n\n<script>alert(1)</script>\n",
+        );
+        assert!(html.contains("Unsafe &lt;title&gt;"));
+        assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(!html.contains("<script>alert(1)</script>"));
+    }
+
+    #[test]
+    fn html_export_preserves_plain_transcripts_fenced_notes_and_blocks_remote_images() {
+        let vault = tempfile::tempdir().unwrap();
+        let source_dir = tempfile::tempdir().unwrap();
+        let brand = Brand::embedded().unwrap();
+        let meeting = meeting();
+        let mut fenced = note();
+        fenced.content_md = "```rust\nfn render() {}\n```".into();
+        let mut transcript_segment = segment();
+        transcript_segment.text = "[API]: /v1".into();
+        let mut remote_image = note();
+        remote_image.id = "note-2".into();
+        remote_image.line_index = 1;
+        remote_image.content_md = "![tracking pixel](https://example.com/pixel.png)".into();
+        let frames = vec![screenshot(
+            "shot-1",
+            0,
+            &write_frame(source_dir.path(), "a.webp", 1),
+        )];
+
+        let outcome = export_meeting(ExportMeeting {
+            brand: &brand,
+            meeting: &meeting,
+            notes: &[fenced, remote_image],
+            transcript: &[transcript_segment],
+            screenshots: &frames,
+            synthesis: &[],
+            vault_root: vault.path(),
+            exported_at_ms: 0,
+        })
+        .unwrap();
+        let html = fs::read_to_string(&outcome.html_path).unwrap();
+        assert!(html.contains("[API]: /v1"));
+        assert!(html.contains("<h2>Screenshots</h2>"));
+        assert!(html.contains("<img src=\"shots/"));
+        assert!(html.contains("external image omitted"));
+        assert!(!html.contains("<img src=\"https://example.com/pixel.png"));
+    }
+
+    #[test]
+    fn indented_transcript_code_keeps_literal_backslashes() {
+        let escaped = escape_markdown_plain_text("Excerpt:\n\n    C:\\tmp\\release");
+        assert!(escaped.contains("    C:\\tmp\\release"));
+        assert!(!escaped.contains("    C:\\\\tmp"));
+        let ideographic = escape_markdown_plain_text("first\n\u{3000}\n    still prose");
+        assert!(ideographic.contains("\u{3000}"));
+        assert!(ideographic.contains("    still prose"));
+    }
+
+    #[test]
+    fn relative_image_paths_may_contain_colons() {
+        assert!(!is_remote_image_url("./assets/slide:02.png"));
+        assert!(is_remote_image_url("https:\\\\example.com/pixel.png"));
+    }
+
+    #[test]
+    fn atomic_writes_keep_markdown_and_html_contents_distinct() {
+        let directory = tempfile::tempdir().unwrap();
+        let markdown = directory.path().join("index.md");
+        let html = directory.path().join("index.html");
+        write_atomic(&markdown, b"markdown").unwrap();
+        write_atomic(&html, b"html").unwrap();
+        assert_eq!(fs::read(&markdown).unwrap(), b"markdown");
+        assert_eq!(fs::read(&html).unwrap(), b"html");
     }
 
     #[test]

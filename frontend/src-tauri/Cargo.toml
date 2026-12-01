@@ -30,6 +30,7 @@ fs2 = "0.4"
 futures-util = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 memo-litert-bridge = { path = "../../crates/memo-litert-bridge" }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 memo-audio-capture = { path = "../../crates/memo-audio-capture" }
 memo-diarize = { path = "../../crates/memo-diarize" }
 memo-mobile-audio = { path = "../../crates/memo-mobile-audio" }

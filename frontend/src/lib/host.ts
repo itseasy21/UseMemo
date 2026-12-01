@@ -270,6 +270,8 @@ export type ExportOutcomeRecord = {
   folder: string;
   markdownPath: string;
   markdownBytes: number;
+  htmlPath: string;
+  htmlBytes: number;
   copiedImages: number;
   missingImages: string[];
 };
