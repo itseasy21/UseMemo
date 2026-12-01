@@ -191,7 +191,7 @@ export function RightAssistantPanel({
   }, [meeting, scopeToMeeting]);
 
   const runPrompt = useCallback(
-    async (rawText: string, options?: { forceVaultScope?: boolean }) => {
+    async (rawText: string, options?: { scopeOverride?: "vault" | "meeting" }) => {
       const trimmed = rawText.trim();
       if (!trimmed || thinking) return;
 
@@ -207,7 +207,10 @@ export function RightAssistantPanel({
       setInput("");
       setThinking(true);
 
-      const meetingScoped = Boolean(meeting && scopeToMeeting && !options?.forceVaultScope);
+      const meetingScoped = Boolean(
+        meeting &&
+          (options?.scopeOverride ? options.scopeOverride === "meeting" : scopeToMeeting),
+      );
       const targetMeetingId = meetingScoped && meeting && !meeting.isDemo ? meeting.id : null;
 
       try {
@@ -296,10 +299,10 @@ export function RightAssistantPanel({
   useEffect(() => {
     if (!aiPromptRequest || handledPromptNonceRef.current === aiPromptRequest.nonce) return;
     handledPromptNonceRef.current = aiPromptRequest.nonce;
-    const forceVaultScope = aiPromptRequest.scope === "vault";
-    if (forceVaultScope) setScopeToMeeting(false);
+    const promptScope = aiPromptRequest.scope;
+    if (promptScope) setScopeToMeeting(promptScope === "meeting");
     clearAiPromptRequest();
-    void runPrompt(aiPromptRequest.text, { forceVaultScope });
+    void runPrompt(aiPromptRequest.text, { scopeOverride: promptScope });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aiPromptRequest?.nonce]);
 

@@ -26,7 +26,7 @@ type WorkspaceState = {
   rightPanelOpen: boolean;
   homeRightTab: HomeRightTab;
   meetingRightTab: MeetingRightTab;
-  aiPromptRequest: { text: string; nonce: number; scope?: "vault" } | null;
+  aiPromptRequest: { text: string; nonce: number; scope?: "vault" | "meeting" } | null;
   theme: ThemeMode;
   toasts: ToastItem[];
   speakerLabels: Record<string, string>;
@@ -49,7 +49,7 @@ type WorkspaceState = {
   toggleRightPanel: () => void;
   setHomeRightTab: (tab: HomeRightTab) => void;
   setMeetingRightTab: (tab: MeetingRightTab) => void;
-  triggerAiPrompt: (text: string, scope?: "vault") => void;
+  triggerAiPrompt: (text: string, scope?: "vault" | "meeting") => void;
   clearAiPromptRequest: () => void;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
