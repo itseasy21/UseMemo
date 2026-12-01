@@ -3,8 +3,10 @@ import fs from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
-const html = fs.readFileSync("website/index.html", "utf8");
-const workflow = fs.readFileSync(".github/workflows/pages.yml", "utf8");
+const normalizeNewlines = (value: string) => value.replace(/\r\n/g, "\n");
+
+const html = normalizeNewlines(fs.readFileSync("website/index.html", "utf8"));
+const workflow = normalizeNewlines(fs.readFileSync(".github/workflows/pages.yml", "utf8"));
 
 test("landing page references only committed static assets", () => {
   for (const asset of [
@@ -43,7 +45,7 @@ test("Pages workflow deploys static site and refreshes release metadata", () => 
   );
   assert.match(workflow, /release:\n    types:\n      - published/);
 
-  const releaseWorkflow = fs.readFileSync(".github/workflows/release.yml", "utf8");
+  const releaseWorkflow = normalizeNewlines(fs.readFileSync(".github/workflows/release.yml", "utf8"));
   assert.match(releaseWorkflow, /uses: \.\/\.github\/workflows\/pages\.yml/);
   assert.match(releaseWorkflow, /pages:\n    name: refresh public landing page\n    needs: publish\n    permissions:\n      contents: read\n      pages: write\n      id-token: write/);
 });
