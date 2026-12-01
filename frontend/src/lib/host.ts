@@ -652,6 +652,17 @@ export function synthesisContextPreview(meetingId: string) {
   return invokeHost<string>("synthesis_context_preview", { meetingId });
 }
 
+export type BatchExportOutcomeRecord = {
+  exported: number;
+  failed: number;
+  copiedImages: number;
+  errors: string[];
+};
+
+export function exportAllMeetings() {
+  return invokeHost<BatchExportOutcomeRecord>("export_all_meetings");
+}
+
 export type AssistantChatTurnInput = {
   role: "user" | "assistant";
   text: string;

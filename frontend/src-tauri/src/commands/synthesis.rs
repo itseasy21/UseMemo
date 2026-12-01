@@ -1118,6 +1118,94 @@ pub async fn ask_assistant(
     })
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchExportOutcome {
+    pub exported: usize,
+    pub failed: usize,
+    pub copied_images: usize,
+    pub errors: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn export_all_meetings(
+    state: State<'_, AppState>,
+    target_dir: Option<String>,
+) -> AppResult<BatchExportOutcome> {
+    let meetings = state.db.list_meetings().await?;
+    let vault_root = target_dir
+        .filter(|dir| !dir.trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| state.paths.exports_dir.clone());
+    let mut outcome = BatchExportOutcome {
+        exported: 0,
+        failed: 0,
+        copied_images: 0,
+        errors: Vec::new(),
+    };
+
+    for meeting in meetings {
+        match state.db.get_meeting(&meeting.id).await {
+            Ok(_) => {}
+            Err(AppError::NotFound(_)) => continue,
+            Err(error) => return Err(error),
+        }
+        let notes = state.db.list_note_blocks(&meeting.id).await?;
+        let transcript = state.db.list_transcript(&meeting.id).await?;
+        let screenshots = state.db.list_screenshots(&meeting.id).await?;
+        let synthesis = state.db.list_synthesis_items(&meeting.id).await?;
+        let brand = state.brand.clone();
+        let root = vault_root.clone();
+        let exported_at_ms = Utc::now().timestamp_millis();
+        let title = meeting.title.clone();
+        let meeting_id = meeting.id.clone();
+        let result = tokio::task::spawn_blocking(move || {
+            crate::export::export_meeting(crate::export::ExportMeeting {
+                brand: &brand,
+                meeting: &meeting,
+                notes: &notes,
+                transcript: &transcript,
+                screenshots: &screenshots,
+                synthesis: &synthesis,
+                vault_root: &root,
+                exported_at_ms,
+            })
+        })
+        .await;
+        match result {
+            Ok(Ok(item)) => match state.db.get_meeting(&meeting_id).await {
+                Ok(_) => {
+                    outcome.exported += 1;
+                    outcome.copied_images =
+                        outcome.copied_images.saturating_add(item.copied_images);
+                }
+                Err(AppError::NotFound(_)) => {
+                    let folder = item.folder.clone();
+                    let cleanup =
+                        tokio::task::spawn_blocking(move || std::fs::remove_dir_all(folder)).await;
+                    if matches!(cleanup, Ok(Err(_)) | Err(_)) {
+                        outcome.failed += 1;
+                        outcome
+                            .errors
+                            .push(format!("{title}: exported bundle cleanup failed"));
+                    }
+                }
+                Err(error) => return Err(error),
+            },
+            Ok(Err(error)) => {
+                outcome.failed += 1;
+                outcome.errors.push(format!("{title}: {error}"));
+            }
+            Err(error) => {
+                outcome.failed += 1;
+                outcome.errors.push(format!("{title}: export task failed"));
+                tracing::warn!(error = %error, "batch export task panicked");
+            }
+        }
+    }
+    Ok(outcome)
+}
+
 #[tauri::command]
 pub async fn export_meeting(
     state: State<'_, AppState>,

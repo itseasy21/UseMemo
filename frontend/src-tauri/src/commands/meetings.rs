@@ -78,23 +78,19 @@ pub async fn delete_meeting(state: State<'_, AppState>, meeting_id: String) -> A
     state.db.delete_meeting(&meeting_id).await?;
     let media = state.paths.meeting_media_dir(&meeting_id);
     let exports_meetings_dir = state.paths.exports_dir.join("meetings");
-    let short_suffix = format!(
-        "-{}",
-        meeting_id
-            .chars()
-            .filter(|c| c.is_ascii_alphanumeric())
-            .take(8)
-            .collect::<String>()
-            .to_ascii_lowercase()
-    );
+    let export_suffix = format!("-{}", crate::export::meeting_id_suffix(&meeting_id));
     tokio::task::spawn_blocking(move || -> AppResult<()> {
         if media.exists() {
             std::fs::remove_dir_all(&media)?;
         }
-        if short_suffix.len() > 1 && exports_meetings_dir.is_dir() {
+        if export_suffix.len() > 1 && exports_meetings_dir.is_dir() {
             if let Ok(entries) = std::fs::read_dir(&exports_meetings_dir) {
                 for entry in entries.flatten() {
-                    if entry.file_name().to_string_lossy().ends_with(&short_suffix) {
+                    if entry
+                        .file_name()
+                        .to_string_lossy()
+                        .ends_with(&export_suffix)
+                    {
                         let _ = std::fs::remove_dir_all(entry.path());
                     }
                 }
