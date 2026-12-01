@@ -33,11 +33,13 @@ test("download buttons have a release metadata path and public fallback", () => 
 test("Pages workflow deploys static site and refreshes release metadata", () => {
   assert.match(workflow, /actions\/configure-pages@v6/);
   assert.match(workflow, /secrets\.PAGES_ADMIN_TOKEN/);
+  assert.match(workflow, /Detect Pages setup state/);
+  assert.match(workflow, /use_admin=true/);
   assert.match(workflow, /enablement: true/);
   assert.match(workflow, /Configure existing GitHub Pages/);
   assert.match(workflow, /actions\/upload-pages-artifact@v5/);
   assert.match(workflow, /actions\/deploy-pages@v5/);
-  assert.match(workflow, /workflow_call:/);
+  assert.ok(workflow.includes("workflow_call:\n    secrets:\n      PAGES_ADMIN_TOKEN:"));
   assert.match(workflow, /website\/release\.json/);
   assert.ok(
     workflow.includes(
@@ -47,7 +49,11 @@ test("Pages workflow deploys static site and refreshes release metadata", () => 
   assert.match(workflow, /release:\n    types:\n      - published/);
 
   const releaseWorkflow = fs.readFileSync(".github/workflows/release.yml", "utf8");
-  assert.match(releaseWorkflow, /uses: \.\/\.github\/workflows\/pages\.yml/);
+  assert.ok(
+    releaseWorkflow.includes(
+      "uses: ./.github/workflows/pages.yml\n    secrets:\n      PAGES_ADMIN_TOKEN:",
+    ),
+  );
   assert.match(releaseWorkflow, /pages:\n    name: refresh public landing page\n    needs: publish\n    permissions:\n      contents: read\n      pages: write\n      id-token: write/);
 });
 

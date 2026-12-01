@@ -11,6 +11,10 @@ on:
     types:
       - published
   workflow_call:
+    secrets:
+      PAGES_ADMIN_TOKEN:
+        description: Optional token permitted to enable GitHub Pages
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -35,26 +39,29 @@ jobs:
           # original push commit; manual dispatch keeps the selected ref.
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || github.event.repository.default_branch || 'main' }}
 
-      - name: Check for Pages admin token
-        id: pages-admin-token
+      - name: Detect Pages setup state
+        id: pages-state
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PAGES_ADMIN_TOKEN: ${{ secrets.PAGES_ADMIN_TOKEN }}
         run: |
-          if [ -n "${PAGES_ADMIN_TOKEN:-}" ]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
+          status=$(curl -sS -o /dev/null -w "%{http_code}"             -H "Accept: application/vnd.github+json"             -H "Authorization: Bearer ${GH_TOKEN}"             "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages" || true)
+          echo "Pages API status: ${status}"
+          if [ "$status" != "200" ] && [ -n "${PAGES_ADMIN_TOKEN:-}" ]; then
+            echo "use_admin=true" >> "$GITHUB_OUTPUT"
           else
-            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "use_admin=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Enable and configure GitHub Pages
-        if: steps.pages-admin-token.outputs.available == 'true'
+        if: steps.pages-state.outputs.use_admin == 'true'
         uses: actions/configure-pages@v6
         with:
           token: ${{ secrets.PAGES_ADMIN_TOKEN }}
           enablement: true
 
       - name: Configure existing GitHub Pages
-        if: steps.pages-admin-token.outputs.available == 'false'
+        if: steps.pages-state.outputs.use_admin == 'false'
         uses: actions/configure-pages@v6
 
       - name: Resolve latest release metadata
