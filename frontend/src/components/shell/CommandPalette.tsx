@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowDown,
   ArrowUp,
@@ -191,6 +191,7 @@ function docIcon(category: SearchCategory): LucideIcon {
 
 export function CommandPalette() {
   const router = useRouter();
+  const pathname = usePathname();
   const open = useWorkspaceStore((state) => state.paletteOpen);
   const closePalette = useWorkspaceStore((state) => state.closePalette);
   const openNewRecording = useWorkspaceStore((state) => state.openNewRecording);
@@ -428,7 +429,10 @@ export function CommandPalette() {
             query,
             onSelect: () => {
               closePalette();
-              triggerAiPrompt(trimmedQuery);
+              if (pathname?.startsWith("/models")) {
+                router.push("/");
+              }
+              triggerAiPrompt(trimmedQuery, "vault");
             },
           },
         ]
