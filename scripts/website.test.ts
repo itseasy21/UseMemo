@@ -32,6 +32,7 @@ test("download buttons have a release metadata path and public fallback", () => 
 
 test("Pages workflow deploys static site and refreshes release metadata", () => {
   assert.match(workflow, /actions\/configure-pages@v6/);
+  assert.ok(workflow.includes("enablement: true"));
   assert.match(workflow, /actions\/upload-pages-artifact@v5/);
   assert.match(workflow, /actions\/deploy-pages@v5/);
   assert.match(workflow, /workflow_call:/);
