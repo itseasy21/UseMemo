@@ -1,11 +1,14 @@
 "use client";
 
-import { Mic, ShieldCheck, Sparkles } from "lucide-react";
+import { Mic, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
 
 import { LocalRecordings } from "@/components/home/LocalRecordings";
 import { AppShell } from "@/components/shell/AppShell";
+import { Button } from "@/components/ui/Button";
+import { useWorkspaceStore } from "@/stores/workspace";
 
 export function Dashboard() {
+  const openOnboarding = useWorkspaceStore((state) => state.openOnboarding);
   return (
     <AppShell rightMode="home">
       <div className="mx-auto w-full max-w-[980px] px-5 pb-20 pt-8 sm:px-8 lg:px-10">
@@ -45,6 +48,16 @@ export function Dashboard() {
                 </span>
               ))}
             </div>
+          </div>
+          <div className="relative z-10 ml-auto self-start">
+            <Button
+              variant="secondary"
+              size="sm"
+              leading={<Wand2 className="size-3.5" />}
+              onClick={openOnboarding}
+            >
+              Setup guide
+            </Button>
           </div>
         </header>
 

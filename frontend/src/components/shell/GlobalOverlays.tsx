@@ -7,6 +7,7 @@ import { useBrand } from "@/components/providers/BrandProvider";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { CallDetectionPrompt } from "@/components/shell/CallDetectionPrompt";
 import { NewRecordingDialog } from "@/components/shell/NewRecordingDialog";
+import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
 import { Toaster } from "@/components/shell/Toaster";
 import { useHostEvent } from "@/hooks/use-host-event";
 import { HOST_EVENTS } from "@/lib/tauri";
@@ -137,6 +138,7 @@ export function GlobalOverlays() {
       <CommandPalette />
       <CallDetectionPrompt />
       <NewRecordingDialog />
+      <OnboardingWizard />
       <Toaster />
     </>
   );

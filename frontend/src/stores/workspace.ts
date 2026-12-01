@@ -21,6 +21,7 @@ type WorkspaceState = {
   mobileNavOpen: boolean;
   paletteOpen: boolean;
   newRecordingOpen: boolean;
+  onboardingOpen: boolean;
   activeFolderFilter: string;
   rightPanelOpen: boolean;
   homeRightTab: HomeRightTab;
@@ -41,6 +42,8 @@ type WorkspaceState = {
   togglePalette: () => void;
   openNewRecording: () => void;
   closeNewRecording: () => void;
+  openOnboarding: () => void;
+  closeOnboarding: () => void;
   setActiveFolderFilter: (folderId: string) => void;
   setRightPanelOpen: (open: boolean) => void;
   toggleRightPanel: () => void;
@@ -61,11 +64,21 @@ type WorkspaceState = {
 let toastCounter = 0;
 let promptNonce = 0;
 
+function storedValue(key: string, fallback: string): string {
+  if (typeof window === "undefined") return fallback;
+  return window.localStorage.getItem(key) || fallback;
+}
+
+function storeValue(key: string, value: string) {
+  if (typeof window !== "undefined") window.localStorage.setItem(key, value);
+}
+
 export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   sidebarCollapsed: false,
   mobileNavOpen: false,
   paletteOpen: false,
   newRecordingOpen: false,
+  onboardingOpen: false,
   activeFolderFilter: "all",
   rightPanelOpen: true,
   homeRightTab: "chat",
@@ -74,8 +87,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   theme: DEFAULT_THEME_MODE,
   toasts: [],
   speakerLabels: {},
-  selectedModelId: "qwen3.5-4b",
-  selectedAsrModelId: "whisper-small",
+  selectedModelId: storedValue("usememo.model.slm", "qwen3.5-4b"),
+  selectedAsrModelId: storedValue("usememo.model.asr", "whisper-small"),
   selectedMicrophone: "",
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
@@ -86,6 +99,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen })),
   openNewRecording: () => set({ newRecordingOpen: true, paletteOpen: false, mobileNavOpen: false }),
   closeNewRecording: () => set({ newRecordingOpen: false }),
+  openOnboarding: () => set({ onboardingOpen: true, paletteOpen: false, mobileNavOpen: false }),
+  closeOnboarding: () => set({ onboardingOpen: false }),
   setActiveFolderFilter: (activeFolderFilter) => set({ activeFolderFilter }),
   setRightPanelOpen: (rightPanelOpen) => set({ rightPanelOpen }),
   toggleRightPanel: () => set((state) => ({ rightPanelOpen: !state.rightPanelOpen })),
@@ -122,8 +137,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
       delete next[`${meetingId}:${speakerId}`];
       return { speakerLabels: next };
     }),
-  setSelectedModel: (selectedModelId) => set({ selectedModelId }),
-  setSelectedAsrModel: (selectedAsrModelId) => set({ selectedAsrModelId }),
+  setSelectedModel: (selectedModelId) => {
+    storeValue("usememo.model.slm", selectedModelId);
+    set({ selectedModelId });
+  },
+  setSelectedAsrModel: (selectedAsrModelId) => {
+    storeValue("usememo.model.asr", selectedAsrModelId);
+    set({ selectedAsrModelId });
+  },
   setSelectedMicrophone: (selectedMicrophone) => set({ selectedMicrophone }),
 }));
 
