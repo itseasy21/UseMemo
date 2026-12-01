@@ -345,6 +345,7 @@ export type CreateMeetingPayload = {
   title?: string;
   screenshotIntervalSec?: number;
   asrModelId?: string;
+  asrLanguage?: string;
   slmModelId?: string;
   folderId?: string;
   /** Split loopback speech into `Speaker N` labels after the take. Defaults on. */
@@ -357,6 +358,7 @@ export type UpdateMeetingPatchInput = {
   clearFolder?: boolean;
   diarizationEnabled?: boolean;
   asrModelId?: string;
+  asrLanguage?: string;
   slmModelId?: string;
 };
 

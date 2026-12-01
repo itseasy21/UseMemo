@@ -109,6 +109,7 @@ export type MeetingRecord = {
   diarizationEnabled: boolean;
   screenshotIntervalSec: number;
   asrModelId: string;
+  asrLanguage: string;
   slmModelId: string;
   manualNotesRawMd: string;
   folderId: string | null;

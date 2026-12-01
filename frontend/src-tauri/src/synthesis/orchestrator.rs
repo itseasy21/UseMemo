@@ -128,6 +128,7 @@ mod tests {
             diarization_enabled: false,
             screenshot_interval_sec: 10,
             asr_model_id: "a".into(),
+            asr_language: "auto".into(),
             slm_model_id: "s".into(),
             manual_notes_raw_md: String::new(),
             folder_id: None,

@@ -88,6 +88,7 @@ function buildDemoFeedCards(): FeedCardData[] {
       diarizationEnabled: true,
       screenshotIntervalSec: 10,
       asrModelId: "whisper-small",
+      asrLanguage: "auto",
       slmModelId: "gemma-4-e4b-it",
       manualNotesRawMd: "",
       folderId: `demo-folder-${m.folder.toLowerCase()}`,

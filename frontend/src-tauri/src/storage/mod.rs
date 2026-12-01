@@ -33,6 +33,7 @@ pub struct Meeting {
     pub diarization_enabled: bool,
     pub screenshot_interval_sec: i64,
     pub asr_model_id: String,
+    pub asr_language: String,
     pub slm_model_id: String,
     pub manual_notes_raw_md: String,
     pub folder_id: Option<String>,
@@ -146,6 +147,7 @@ pub struct CreateMeetingInput {
     pub title: Option<String>,
     pub screenshot_interval_sec: Option<i64>,
     pub asr_model_id: Option<String>,
+    pub asr_language: Option<String>,
     pub slm_model_id: Option<String>,
     pub folder_id: Option<String>,
     /// Split loopback speech into `Speaker N` labels after the take. Defaults
@@ -162,6 +164,7 @@ pub struct UpdateMeetingPatch {
     pub clear_folder: bool,
     pub diarization_enabled: Option<bool>,
     pub asr_model_id: Option<String>,
+    pub asr_language: Option<String>,
     pub slm_model_id: Option<String>,
 }
 
@@ -249,6 +252,21 @@ pub struct Database {
     /// screenshot capture, live note autosave, and transcription never collide
     /// on deferred read->write promotion (`SQLITE_BUSY_SNAPSHOT`).
     write_lock: Arc<Mutex<()>>,
+}
+
+fn normalize_asr_language(value: Option<String>) -> AppResult<String> {
+    let normalized = value
+        .as_deref()
+        .unwrap_or("auto")
+        .trim()
+        .to_ascii_lowercase();
+    match normalized.as_str() {
+        "" | "auto" => Ok("auto".into()),
+        "en" | "hi" | "es" | "fr" | "de" | "pt" | "ja" | "zh" => Ok(normalized),
+        _ => Err(AppError::Invalid(format!(
+            "unsupported transcription language {normalized:?}; choose auto, en, hi, es, fr, de, pt, ja, or zh"
+        ))),
+    }
 }
 
 impl Database {
@@ -447,6 +465,7 @@ impl Database {
             ));
         }
         let asr_model_id = input.asr_model_id.unwrap_or_else(|| "whisper-small".into());
+        let asr_language = normalize_asr_language(input.asr_language)?;
         let slm_model_id = input.slm_model_id.unwrap_or_else(|| "qwen3.5-4b".into());
 
         {
@@ -456,9 +475,9 @@ impl Database {
                 r#"
                 INSERT INTO meetings (
                     id, title, status, created_at, updated_at, duration_ms, screenshot_interval_sec,
-                    asr_model_id, slm_model_id, manual_notes_raw_md, folder_id, is_starred,
+                    asr_model_id, asr_language, slm_model_id, manual_notes_raw_md, folder_id, is_starred,
                     diarization_enabled
-                ) VALUES (?1, ?2, ?3, ?4, ?4, 0, ?5, ?6, ?7, '', ?8, 0, ?9)
+                ) VALUES (?1, ?2, ?3, ?4, ?4, 0, ?5, ?6, ?7, ?8, '', ?9, 0, ?10)
                 "#,
             )
             .bind(&id)
@@ -467,6 +486,7 @@ impl Database {
             .bind(now)
             .bind(interval)
             .bind(&asr_model_id)
+            .bind(&asr_language)
             .bind(&slm_model_id)
             .bind(&input.folder_id)
             .bind(input.diarization.unwrap_or(true))
@@ -500,6 +520,11 @@ impl Database {
             .diarization_enabled
             .unwrap_or(current.diarization_enabled);
         let next_asr = patch.asr_model_id.unwrap_or(current.asr_model_id);
+        let next_asr_language = patch
+            .asr_language
+            .map(|language| normalize_asr_language(Some(language)))
+            .transpose()?
+            .unwrap_or(current.asr_language);
         let next_slm = patch.slm_model_id.unwrap_or(current.slm_model_id);
 
         {
@@ -512,15 +537,17 @@ impl Database {
                     folder_id = ?2,
                     diarization_enabled = ?3,
                     asr_model_id = ?4,
-                    slm_model_id = ?5,
-                    updated_at = ?6
-                WHERE id = ?7
+                    asr_language = ?5,
+                    slm_model_id = ?6,
+                    updated_at = ?7
+                WHERE id = ?8
                 "#,
             )
             .bind(&next_title)
             .bind(&next_folder)
             .bind(next_diarization)
             .bind(&next_asr)
+            .bind(&next_asr_language)
             .bind(&next_slm)
             .bind(Utc::now().timestamp_millis())
             .bind(id)
@@ -1769,6 +1796,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn asr_language_is_validated_and_roundtripped() {
+        let db = db().await;
+        let meeting = db
+            .create_meeting(CreateMeetingInput {
+                asr_language: Some(" HI ".into()),
+                ..CreateMeetingInput::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(meeting.asr_language, "hi");
+
+        let updated = db
+            .update_meeting(
+                &meeting.id,
+                UpdateMeetingPatch {
+                    asr_language: Some("zh".into()),
+                    ..UpdateMeetingPatch::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(updated.asr_language, "zh");
+
+        assert!(db
+            .create_meeting(CreateMeetingInput {
+                asr_language: Some("klingon".into()),
+                ..CreateMeetingInput::default()
+            })
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
     async fn replace_transcript_is_atomic_and_ordered() {
         let db = db().await;
         let meeting = db
@@ -1776,6 +1836,7 @@ mod tests {
                 title: Some("Transcript Swap".into()),
                 screenshot_interval_sec: Some(10),
                 asr_model_id: Some("whisper-small".into()),
+                asr_language: Some("auto".into()),
                 slm_model_id: Some("gemma-e4b".into()),
                 folder_id: None,
                 diarization: None,
@@ -1962,6 +2023,7 @@ mod tests {
                 title: Some("Two streams".into()),
                 screenshot_interval_sec: Some(10),
                 asr_model_id: Some("whisper-small".into()),
+                asr_language: Some("auto".into()),
                 slm_model_id: Some("gemma-e4b".into()),
                 folder_id: None,
                 diarization: None,
@@ -2005,6 +2067,7 @@ mod tests {
                 title: Some("Q3 Launch".into()),
                 screenshot_interval_sec: Some(10),
                 asr_model_id: Some("parakeet".into()),
+                asr_language: Some("en".into()),
                 slm_model_id: Some("gemma-e4b".into()),
                 folder_id: None,
                 diarization: None,
@@ -2062,6 +2125,7 @@ mod tests {
                 title: Some("Billing architecture".into()),
                 screenshot_interval_sec: Some(10),
                 asr_model_id: None,
+                asr_language: None,
                 slm_model_id: None,
                 folder_id: None,
                 diarization: None,

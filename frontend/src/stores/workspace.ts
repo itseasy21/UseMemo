@@ -33,6 +33,7 @@ type WorkspaceState = {
   speakerLabels: Record<string, string>;
   selectedModelId: string;
   selectedAsrModelId: string;
+  selectedAsrLanguage: string;
   selectedMicrophone: string;
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
@@ -62,6 +63,7 @@ type WorkspaceState = {
   resetSpeakerLabel: (meetingId: string, speakerId: string) => void;
   setSelectedModel: (modelId: string) => void;
   setSelectedAsrModel: (modelId: string) => void;
+  setSelectedAsrLanguage: (language: string) => void;
   setSelectedMicrophone: (microphone: string) => void;
 };
 
@@ -94,6 +96,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   speakerLabels: {},
   selectedModelId: storedValue("usememo.model.slm", "qwen3.5-4b"),
   selectedAsrModelId: storedValue("usememo.model.asr", "whisper-small"),
+  selectedAsrLanguage: storedValue("usememo.asr.language", "auto"),
   selectedMicrophone: "",
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
@@ -152,6 +155,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   setSelectedAsrModel: (selectedAsrModelId) => {
     storeValue("usememo.model.asr", selectedAsrModelId);
     set({ selectedAsrModelId });
+  },
+  setSelectedAsrLanguage: (selectedAsrLanguage) => {
+    storeValue("usememo.asr.language", selectedAsrLanguage);
+    set({ selectedAsrLanguage });
   },
   setSelectedMicrophone: (selectedMicrophone) => set({ selectedMicrophone }),
 }));

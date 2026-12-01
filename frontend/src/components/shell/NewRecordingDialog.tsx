@@ -89,6 +89,18 @@ function friendlyModelLabel(id: string): string {
   }
 }
 
+const ASR_LANGUAGE_OPTIONS = [
+  ["auto", "Auto detect"],
+  ["en", "English"],
+  ["hi", "Hindi"],
+  ["es", "Spanish"],
+  ["fr", "French"],
+  ["de", "German"],
+  ["pt", "Portuguese"],
+  ["ja", "Japanese"],
+  ["zh", "Chinese"],
+] as const;
+
 export function NewRecordingDialog() {
   const router = useRouter();
   const open = useWorkspaceStore((state) => state.newRecordingOpen);
@@ -98,6 +110,8 @@ export function NewRecordingDialog() {
   const setPreferredSlmId = useWorkspaceStore((state) => state.setSelectedModel);
   const chosenAsrId = useWorkspaceStore((state) => state.selectedAsrModelId);
   const setChosenAsrId = useWorkspaceStore((state) => state.setSelectedAsrModel);
+  const selectedAsrLanguage = useWorkspaceStore((state) => state.selectedAsrLanguage);
+  const setSelectedAsrLanguage = useWorkspaceStore((state) => state.setSelectedAsrLanguage);
   const selectedMic = useWorkspaceStore((state) => state.selectedMicrophone);
   const setSelectedMic = useWorkspaceStore((state) => state.setSelectedMicrophone);
 
@@ -247,6 +261,9 @@ export function NewRecordingDialog() {
       null
     );
   }, [preferredSlmId, slmOptions]);
+
+  const parakeetSelected = selectedAsr?.id === "parakeet-unified-en";
+  const effectiveAsrLanguage = parakeetSelected ? "en" : selectedAsrLanguage;
 
   useEffect(() => {
     if (!open) {
@@ -415,6 +432,7 @@ export function NewRecordingDialog() {
           title: title.trim() || undefined,
           screenshotIntervalSec: sources.screenshots ? screenshotCadenceSec : 0,
           asrModelId: selectedAsr?.id,
+          asrLanguage: effectiveAsrLanguage,
           slmModelId: selectedSlm?.id,
           diarization: sources.diarize,
         });
@@ -1101,6 +1119,32 @@ export function NewRecordingDialog() {
                       </option>
                     ))}
                   </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="recording-language-select"
+                    className="mb-1 flex items-center justify-between text-[11px] font-medium text-text-muted"
+                  >
+                    <span>Speech language</span>
+                    {parakeetSelected && <span className="text-[10.5px]">English only model</span>}
+                  </label>
+                  <select
+                    id="recording-language-select"
+                    value={effectiveAsrLanguage}
+                    disabled={parakeetSelected}
+                    onChange={(e) => setSelectedAsrLanguage(e.target.value)}
+                    className="glass-input h-8 w-full px-2.5 text-xs text-text-primary outline-none focus:border-accent-primary/50 disabled:opacity-60"
+                  >
+                    {ASR_LANGUAGE_OPTIONS.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-[10.5px] text-text-muted">
+                    Whisper models can auto detect speech. Parakeet Unified EN is English only.
+                  </p>
                 </div>
               </div>
 

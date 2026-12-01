@@ -678,6 +678,11 @@ pub async fn start_recording(
         meeting.id.clone(),
         audio_path,
         meeting.asr_model_id.clone(),
+        if meeting.asr_language == "auto" {
+            None
+        } else {
+            Some(meeting.asr_language.clone())
+        },
         cancel_rx,
     );
 

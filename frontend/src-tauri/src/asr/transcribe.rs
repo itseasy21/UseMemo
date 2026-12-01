@@ -122,7 +122,14 @@ pub async fn transcribe_meeting(
         &sources,
         &meeting.asr_model_id,
         meeting.diarization_enabled,
-        initial_prompt.as_deref(),
+        RunSpeechOptions {
+            initial_prompt: initial_prompt.as_deref(),
+            language: if meeting.asr_language == "auto" {
+                None
+            } else {
+                Some(meeting.asr_language.as_str())
+            },
+        },
     )
     .await;
     let duration = result
@@ -169,6 +176,11 @@ pub async fn transcribe_meeting(
     }
 }
 
+struct RunSpeechOptions<'a> {
+    initial_prompt: Option<&'a str>,
+    language: Option<&'a str>,
+}
+
 async fn run(
     app: &AppHandle,
     state: &AppState,
@@ -176,7 +188,7 @@ async fn run(
     sources: &[SourceTrack],
     preferred_model: &str,
     diarization_enabled: bool,
-    initial_prompt: Option<&str>,
+    speech: RunSpeechOptions<'_>,
 ) -> AppResult<TranscriptionOutcome> {
     let mut tracks = Vec::with_capacity(sources.len());
     for source in sources {
@@ -199,7 +211,7 @@ async fn run(
         .map(|track| track.offset_ms + samples_to_ms(track.samples.len()))
         .max()
         .unwrap_or(0);
-    let engine = engine_for(state, preferred_model).await?;
+    let engine = engine_for(state, preferred_model, speech.language).await?;
 
     let per_block_samples = (16_000 * BLOCK_MS / 1_000) as usize;
     let ranges_per_track: Vec<_> = tracks
@@ -213,7 +225,8 @@ async fn run(
     let mut pending: Vec<NewTranscriptSegment> = Vec::new();
     let mut skipped_blocks = 0usize;
     let mut blocks = 0usize;
-    let prompt_arc: Option<Arc<str>> = initial_prompt.map(Arc::from);
+    let prompt_arc: Option<Arc<str>> = speech.initial_prompt.map(Arc::from);
+    let language_hint = speech.language.map(str::to_owned);
 
     for (track, ranges) in tracks.iter().zip(ranges_per_track.iter()) {
         let channel = match track.channel {
@@ -265,11 +278,12 @@ async fn run(
                 let engine = Arc::clone(&engine);
                 let owned = block.to_vec();
                 let prompt = prompt_arc.clone();
+                let block_language = language_hint.clone();
                 let segments = tokio::task::spawn_blocking(move || {
                     engine.transcribe_with_options(
                         &owned,
                         AsrOptions {
-                            language: None,
+                            language: block_language.as_deref(),
                             initial_prompt: prompt.as_deref(),
                         },
                     )
@@ -384,6 +398,7 @@ pub fn spawn_live_caption_worker(
     meeting_id: String,
     audio_path: PathBuf,
     preferred_model: String,
+    language: Option<String>,
     mut cancel_rx: watch::Receiver<bool>,
 ) {
     tauri::async_runtime::spawn(async move {
@@ -391,7 +406,7 @@ pub fn spawn_live_caption_worker(
         if !state.hardware.tier.keep_asr_warm() {
             return;
         }
-        let Ok(engine) = engine_for(&state, &preferred_model).await else {
+        let Ok(engine) = engine_for(&state, &preferred_model, language.as_deref()).await else {
             return;
         };
 
@@ -427,8 +442,9 @@ pub fn spawn_live_caption_worker(
                     }
 
                     let engine_clone = Arc::clone(&engine);
+                    let chunk_language = language.clone();
                     let Ok(Ok(decoded)) = tokio::task::spawn_blocking(move || {
-                        engine_clone.transcribe(&chunk_16k, None)
+                        engine_clone.transcribe(&chunk_16k, chunk_language.as_deref())
                     }).await else {
                         continue;
                     };
@@ -742,15 +758,39 @@ fn samples_to_ms(samples: usize) -> i64 {
     (samples as i128 * 1_000 / 16_000) as i64
 }
 
+fn asr_model_supports_language(
+    model_id: &str,
+    preferred_model: &str,
+    language: Option<&str>,
+) -> bool {
+    if !model_id.starts_with("parakeet") {
+        return true;
+    }
+    match language {
+        Some(language) => {
+            let normalized = language.to_ascii_lowercase();
+            normalized == "en" || normalized.starts_with("en-")
+        }
+        // Legacy rows did not record a language. Keep an explicitly selected
+        // English-only model usable there, but never silently fall back to it.
+        None => model_id == preferred_model,
+    }
+}
+
 /// Return a cached engine, loading the installed model on first use and caching
 /// under the resolved artifact's actual `model_id()`.
-async fn engine_for(state: &AppState, preferred_model: &str) -> AppResult<Arc<dyn AsrEngine>> {
+async fn engine_for(
+    state: &AppState,
+    preferred_model: &str,
+    language: Option<&str>,
+) -> AppResult<Arc<dyn AsrEngine>> {
     let mut cache = state.asr.lock().await;
     #[cfg(feature = "asr")]
     let resolved_target = installed_asr_model(
         &state.brand.manifest().model_registry,
         &state.paths.models_dir,
         preferred_model,
+        language,
     )
     .ok()
     .map(|(_, id)| id);
@@ -758,10 +798,11 @@ async fn engine_for(state: &AppState, preferred_model: &str) -> AppResult<Arc<dy
     let resolved_target: Option<String> = None;
 
     if let Some(cached) = cache.as_mut() {
-        if cached.model_id == preferred_model
-            || resolved_target
-                .as_deref()
-                .is_some_and(|target| target == cached.model_id)
+        if asr_model_supports_language(&cached.model_id, preferred_model, language)
+            && (cached.model_id == preferred_model
+                || resolved_target
+                    .as_deref()
+                    .is_some_and(|target| target == cached.model_id))
         {
             cached.last_used = std::time::Instant::now();
             return Ok(Arc::clone(&cached.engine));
@@ -771,10 +812,12 @@ async fn engine_for(state: &AppState, preferred_model: &str) -> AppResult<Arc<dy
     let registry = state.brand.manifest().model_registry.clone();
     let models_dir = state.paths.models_dir.clone();
     let preferred = preferred_model.to_string();
-    let engine =
-        tokio::task::spawn_blocking(move || load_engine(&registry, &models_dir, &preferred))
-            .await
-            .map_err(|error| AppError::Asr(format!("model load task failed: {error}")))??;
+    let language = language.map(str::to_owned);
+    let engine = tokio::task::spawn_blocking(move || {
+        load_engine(&registry, &models_dir, &preferred, language.as_deref())
+    })
+    .await
+    .map_err(|error| AppError::Asr(format!("model load task failed: {error}")))??;
 
     let actual_model_id = engine.model_id().to_string();
     tracing::info!(
@@ -832,8 +875,9 @@ fn load_engine(
     registry: &crate::brand::ModelRegistry,
     models_dir: &Path,
     preferred: &str,
+    language: Option<&str>,
 ) -> AppResult<Arc<dyn AsrEngine>> {
-    let (path, model_id) = installed_asr_model(registry, models_dir, preferred)?;
+    let (path, model_id) = installed_asr_model(registry, models_dir, preferred, language)?;
     let mode = crate::synthesis::sidecar::acceleration_mode(models_dir);
     let backend = if mode == "cpu" {
         transcribe_cpp::Backend::Cpu
@@ -869,6 +913,7 @@ fn load_engine(
     _registry: &crate::brand::ModelRegistry,
     _models_dir: &Path,
     _preferred: &str,
+    _language: Option<&str>,
 ) -> AppResult<Arc<dyn AsrEngine>> {
     Err(AppError::Asr(
         "this build was compiled without a speech engine; rebuild with the `asr` feature".into(),
@@ -880,6 +925,7 @@ fn installed_asr_model(
     registry: &crate::brand::ModelRegistry,
     models_dir: &Path,
     preferred: &str,
+    language: Option<&str>,
 ) -> AppResult<(PathBuf, String)> {
     let hardware = HardwareProfile::detect();
     let mut candidates: Vec<_> = catalog(registry, &hardware)
@@ -896,6 +942,15 @@ fn installed_asr_model(
         recommended: false,
         accelerator: "CPU".into(),
     });
+    let needs_multilingual = language.is_none_or(|language| {
+        let normalized = language.to_ascii_lowercase();
+        normalized != "en" && !normalized.starts_with("en-")
+    });
+    if needs_multilingual {
+        candidates
+            .retain(|artifact| asr_model_supports_language(&artifact.id, preferred, language));
+    }
+
     candidates.sort_by_key(|artifact| {
         if artifact.id == preferred {
             0
@@ -916,6 +971,12 @@ fn installed_asr_model(
         return Ok((artifact.local_path(models_dir, &file.filename), artifact.id));
     }
 
+    if needs_multilingual {
+        return Err(AppError::Asr(
+            "automatic detection and non-English transcription require an installed Whisper model"
+                .into(),
+        ));
+    }
     Err(AppError::Asr(
         "no speech model is installed; download one in Model Studio".into(),
     ))
@@ -1219,5 +1280,44 @@ mod tests {
             decoded_16k.len()
         );
         assert!(!is_silent(&decoded_16k));
+    }
+
+    #[test]
+    fn parakeet_requires_explicit_english() {
+        assert!(asr_model_supports_language(
+            "parakeet-unified-en",
+            "parakeet-unified-en",
+            Some("en")
+        ));
+        assert!(asr_model_supports_language(
+            "parakeet-unified-en",
+            "whisper-small",
+            Some("en-US")
+        ));
+        assert!(asr_model_supports_language(
+            "parakeet-unified-en",
+            "parakeet-unified-en",
+            None
+        ));
+        assert!(!asr_model_supports_language(
+            "parakeet-unified-en",
+            "whisper-small",
+            None
+        ));
+        assert!(!asr_model_supports_language(
+            "parakeet-unified-en",
+            "parakeet-unified-en",
+            Some("es")
+        ));
+        assert!(asr_model_supports_language(
+            "whisper-small",
+            "whisper-small",
+            None
+        ));
+        assert!(asr_model_supports_language(
+            "whisper-small",
+            "whisper-small",
+            Some("hi")
+        ));
     }
 }
