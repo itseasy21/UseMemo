@@ -35,10 +35,27 @@ jobs:
           # original push commit; manual dispatch keeps the selected ref.
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || github.event.repository.default_branch || 'main' }}
 
-      - name: Configure GitHub Pages
+      - name: Check for Pages admin token
+        id: pages-admin-token
+        env:
+          PAGES_ADMIN_TOKEN: ${{ secrets.PAGES_ADMIN_TOKEN }}
+        run: |
+          if [ -n "${PAGES_ADMIN_TOKEN:-}" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Enable and configure GitHub Pages
+        if: steps.pages-admin-token.outputs.available == 'true'
         uses: actions/configure-pages@v6
         with:
+          token: ${{ secrets.PAGES_ADMIN_TOKEN }}
           enablement: true
+
+      - name: Configure existing GitHub Pages
+        if: steps.pages-admin-token.outputs.available == 'false'
+        uses: actions/configure-pages@v6
 
       - name: Resolve latest release metadata
         env:

@@ -78,7 +78,7 @@ Merges to `main` trigger the release workflow:
 3. build macOS, Windows, and Linux packages in the reusable packaging workflow,
 4. publish the installers and checksums to GitHub Releases.
 
-The public landing page in `website/` is deployed free through GitHub Pages. The Pages workflow embeds latest-release metadata during deployment, so its download buttons do not need version-number updates. It also requests first-time Pages enablement automatically; if repository restrictions prevent that, a repository admin must enable **Settings → Pages → Build and deployment → Source → GitHub Actions** once. Later deployments are automatic on `website/` changes, manual dispatch, and release publication.
+The public landing page in `website/` is deployed free through GitHub Pages. The Pages workflow embeds latest-release metadata during deployment, so its download buttons do not need version-number updates. GitHub does not allow the ordinary workflow token to enable Pages for the first time, so either enable **Settings → Pages → Build and deployment → Source → GitHub Actions** once or add a `PAGES_ADMIN_TOKEN` repository secret with a token permitted to administer Pages; when present, the workflow uses it for first-time setup. Later deployments are automatic on `website/` changes, manual dispatch, and release publication.
 
 ## Technical documentation
 
