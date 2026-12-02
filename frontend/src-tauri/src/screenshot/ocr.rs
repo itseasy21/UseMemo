@@ -301,6 +301,8 @@ pub fn default_ocr_engine(
     if std::env::var("MEMO_SYNTHETIC_OCR").as_deref() == Ok("1") {
         return Box::new(SyntheticOcr);
     }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (&slide_ocr_artifact, &models_dir);
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
         Box::new(apple::AppleVisionOcr)
