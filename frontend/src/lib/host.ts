@@ -443,6 +443,14 @@ export function restoreEncryptedBackup(filename: string, passphrase: string) {
   });
 }
 
+export function deleteEncryptedBackup(filename: string) {
+  return invokeHost<void>("delete_encrypted_backup", { filename });
+}
+
+export function openBackupsFolder() {
+  return invokeHost<string>("open_backups_folder");
+}
+
 export function restartApp() {
   return invokeHost<void>("restart_app");
 }

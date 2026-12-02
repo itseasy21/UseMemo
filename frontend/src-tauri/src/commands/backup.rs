@@ -231,6 +231,71 @@ pub async fn list_encrypted_backups(
     .map_err(|error| invalid(format!("backup listing task failed: {error}")))?
 }
 
+#[tauri::command]
+pub async fn delete_encrypted_backup(
+    state: State<'_, AppState>,
+    filename: String,
+) -> AppResult<()> {
+    let backup_path = existing_backup_path(&state.paths, &filename)?;
+    tokio::task::spawn_blocking(move || {
+        fs::remove_file(&backup_path)?;
+        tracing::info!(path = %backup_path.display(), "deleted encrypted vault backup");
+        Ok(())
+    })
+    .await
+    .map_err(|error| invalid(format!("backup deletion task failed: {error}")))?
+}
+
+#[tauri::command]
+pub async fn open_backups_folder(state: State<'_, AppState>) -> AppResult<String> {
+    let folder = backups_dir(&state.paths);
+    tokio::task::spawn_blocking(move || {
+        fs::create_dir_all(&folder)?;
+        #[cfg(target_os = "windows")]
+        let mut command = std::process::Command::new("explorer");
+        #[cfg(target_os = "macos")]
+        let mut command = std::process::Command::new("open");
+        #[cfg(all(target_os = "linux", not(target_os = "android")))]
+        let mut command = std::process::Command::new("xdg-open");
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        return Err(invalid(
+            "opening the backups folder is not supported on this platform",
+        ));
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        command
+            .arg(&folder)
+            .spawn()
+            .map_err(|error| invalid(format!("could not open backups folder: {error}")))?;
+        Ok(folder.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|error| invalid(format!("open backups task failed: {error}")))?
+}
+
+fn validate_backup_filename(filename: &str) -> AppResult<()> {
+    let plain_name = Path::new(filename)
+        .file_name()
+        .and_then(|value| value.to_str())
+        == Some(filename);
+    if !plain_name || !filename.ends_with(".age") {
+        return Err(invalid(
+            "choose an encrypted backup file from the local backups folder",
+        ));
+    }
+    Ok(())
+}
+
+fn existing_backup_path(paths: &BrandPaths, filename: &str) -> AppResult<PathBuf> {
+    validate_backup_filename(filename)?;
+    let path = backups_dir(paths).join(filename);
+    if !path.is_file() {
+        return Err(invalid(
+            "the selected backup file does not exist in the backups folder",
+        ));
+    }
+    Ok(path)
+}
+
 fn safe_archive_path(path: &Path) -> bool {
     !path.is_absolute()
         && path
@@ -297,21 +362,7 @@ pub async fn restore_encrypted_backup(
             "stop the active recording before restoring a backup",
         ));
     }
-    if Path::new(&filename)
-        .file_name()
-        .and_then(|value| value.to_str())
-        != Some(filename.as_str())
-    {
-        return Err(invalid(
-            "choose a backup file from the local backups folder",
-        ));
-    }
-    let backup_path = backups_dir(&state.paths).join(&filename);
-    if !backup_path.is_file() {
-        return Err(invalid(
-            "the selected backup file does not exist in the backups folder",
-        ));
-    }
+    let backup_path = existing_backup_path(&state.paths, &filename)?;
     let paths = state.paths.clone();
     let brand_id = state.brand.manifest().brand_id.clone();
     tokio::task::spawn_blocking(move || {
@@ -464,6 +515,14 @@ mod tests {
             Path::new("/home/ada/usememo/media"),
         )
         .is_none());
+    }
+
+    #[test]
+    fn backup_filenames_must_be_plain_age_files() {
+        assert!(validate_backup_filename("usememo-backup-1.age").is_ok());
+        assert!(validate_backup_filename("../usememo-backup-1.age").is_err());
+        assert!(validate_backup_filename("folder/usememo-backup-1.age").is_err());
+        assert!(validate_backup_filename("usememo-backup-1.tar").is_err());
     }
 
     #[test]

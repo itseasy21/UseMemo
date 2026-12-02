@@ -31,12 +31,14 @@ import { formatBytes } from "@/lib/format";
 import {
   cancelModelDownload,
   createEncryptedBackup,
+  deleteEncryptedBackup,
   deleteModel,
   downloadModel,
   exportDiagnostics,
   getBrandConfig,
   listEncryptedBackups,
   listModels,
+  openBackupsFolder,
   probeMicrophone,
   restoreEncryptedBackup,
   restartApp,
@@ -417,6 +419,8 @@ export function ModelManager() {
   const [creatingBackup, setCreatingBackup] = useState(false);
   const [restoringBackup, setRestoringBackup] = useState<string | null>(null);
   const [confirmingRestore, setConfirmingRestore] = useState<string | null>(null);
+  const [confirmingBackupDelete, setConfirmingBackupDelete] = useState<string | null>(null);
+  const [deletingBackup, setDeletingBackup] = useState<string | null>(null);
   const [restoreStaged, setRestoreStaged] = useState(false);
   const inFlightDownloads = useRef<Set<string>>(new Set());
 
@@ -493,6 +497,7 @@ export function ModelManager() {
 
   const handleRestoreBackup = (filename: string) => {
     if (!native || restoringBackup) return;
+    setConfirmingBackupDelete(null);
     setConfirmingRestore(filename);
   };
 
@@ -515,6 +520,35 @@ export function ModelManager() {
       pushToast("Restore failed", formatHostError(error), "danger");
     } finally {
       setRestoringBackup(null);
+    }
+  };
+
+  const handleDeleteBackup = (filename: string) => {
+    if (!native || deletingBackup) return;
+    setConfirmingRestore(null);
+    setConfirmingBackupDelete(filename);
+  };
+
+  const performDeleteBackup = async (filename: string) => {
+    if (!native || deletingBackup) return;
+    setConfirmingBackupDelete(null);
+    setDeletingBackup(filename);
+    try {
+      await deleteEncryptedBackup(filename);
+      await refreshBackups();
+      pushToast("Backup deleted", filename, "success");
+    } catch (error) {
+      pushToast("Could not delete backup", formatHostError(error), "danger");
+    } finally {
+      setDeletingBackup(null);
+    }
+  };
+
+  const handleOpenBackups = async () => {
+    try {
+      await openBackupsFolder();
+    } catch (error) {
+      pushToast("Could not open backups", formatHostError(error), "danger");
     }
   };
 
@@ -1130,8 +1164,9 @@ export function ModelManager() {
                   <p className="text-xs font-medium text-text-primary">Encrypted vault backup</p>
                   <p className="mt-1 text-[11px] leading-5 text-text-muted">
                     Back up meetings, transcripts, notes, slides, and audio with a passphrase. Model
-                    files are not included because they can be downloaded again. Restore is staged
-                    safely and finishes after restart.
+                    files are not included because they can be downloaded again. Copy the .age file
+                    somewhere safe before moving devices. Restore is staged safely and finishes
+                    after restart.
                   </p>
                 </div>
                 {restoreStaged && (
@@ -1168,6 +1203,14 @@ export function ModelManager() {
                   onClick={() => void handleCreateBackup()}
                 >
                   Create backup
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leading={<FolderOpen className="size-3.5" />}
+                  onClick={() => void handleOpenBackups()}
+                >
+                  Open backups
                 </Button>
               </div>
               {backups.length > 0 && (
@@ -1224,6 +1267,48 @@ export function ModelManager() {
                         >
                           Restore
                         </Button>
+                      )}
+                      {confirmingBackupDelete === backup.filename ? (
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            leading={
+                              deletingBackup === backup.filename ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="size-3.5" />
+                              )
+                            }
+                            disabled={deletingBackup !== null}
+                            onClick={() => void performDeleteBackup(backup.filename)}
+                          >
+                            Confirm delete
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={deletingBackup !== null}
+                            onClick={() => setConfirmingBackupDelete(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Delete ${backup.filename}`}
+                          title="Delete encrypted backup"
+                          disabled={deletingBackup !== null}
+                          onClick={() => handleDeleteBackup(backup.filename)}
+                          className="flex size-8 items-center justify-center rounded-xl border border-transparent text-text-muted transition hover:border-recording-pulse/30 hover:bg-recording-pulse/10 hover:text-recording-pulse disabled:opacity-40"
+                        >
+                          {deletingBackup === backup.filename ? (
+                            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                          )}
+                        </button>
                       )}
                     </div>
                   ))}
