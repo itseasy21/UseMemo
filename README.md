@@ -34,6 +34,7 @@ Every release includes checksums so you can verify the installer before opening 
 - **Finds meetings by meaning**: optional local embedding models add semantic search while exact keyword search stays available.
 - **Answers questions in context**: the assistant uses the meeting transcript and your recent conversation instead of returning isolated summary bullets.
 - **Exports what you need**: copy or download the transcript and summary as Markdown or text, and export the original audio.
+- **Backs up your vault locally**: create passphrase-encrypted backup archives and restore them after restart.
 - **Keeps everything in a local vault**: meetings, transcripts, notes, screenshots, models, and search stay on your machine.
 
 ## Private by design

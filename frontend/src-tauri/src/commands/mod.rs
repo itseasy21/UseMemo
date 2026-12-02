@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod brand;
 pub mod call_detection;
 pub mod diagnostics;

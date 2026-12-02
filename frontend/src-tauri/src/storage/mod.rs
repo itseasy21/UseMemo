@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -292,9 +292,47 @@ pub struct VaultCounts {
     pub folders: i64,
 }
 
+pub(crate) fn remap_media_path(
+    raw: &str,
+    old_media_dir: &str,
+    new_media_dir: &Path,
+) -> Option<String> {
+    let old_root = old_media_dir.trim_end_matches(['/', '\\']);
+    if old_root.is_empty() || !raw.starts_with(old_root) {
+        return None;
+    }
+    let suffix = &raw[old_root.len()..];
+    if let Some(first) = suffix.chars().next() {
+        if first != '/' && first != '\\' {
+            return None;
+        }
+    }
+    let relative = suffix.trim_start_matches(['/', '\\']);
+    if relative.is_empty() {
+        return None;
+    }
+    let normalized = if old_root.contains('\\') {
+        relative.replace('\\', "/")
+    } else {
+        relative.to_string()
+    };
+    let mut target = new_media_dir.to_path_buf();
+    for component in normalized
+        .split('/')
+        .filter(|component| !component.is_empty())
+    {
+        if component == "." || component == ".." {
+            return None;
+        }
+        target.push(component);
+    }
+    Some(target.to_string_lossy().into_owned())
+}
+
 #[derive(Debug, Clone)]
 pub struct Database {
     pool: SqlitePool,
+    path: Option<PathBuf>,
     /// Serializes multi-statement SQLite writers in async space so concurrent
     /// screenshot capture, live note autosave, and transcription never collide
     /// on deferred read->write promotion (`SQLITE_BUSY_SNAPSHOT`).
@@ -333,6 +371,7 @@ impl Database {
             .await?;
         let database = Self {
             pool,
+            path: Some(path.to_path_buf()),
             write_lock: Arc::new(Mutex::new(())),
         };
         database.migrate().await?;
@@ -350,6 +389,7 @@ impl Database {
             .await?;
         let database = Self {
             pool,
+            path: None,
             write_lock: Arc::new(Mutex::new(())),
         };
         database.migrate().await?;
@@ -364,6 +404,78 @@ impl Database {
 
     pub fn pool(&self) -> &SqlitePool {
         &self.pool
+    }
+
+    /// Write a consistent database snapshot for local backup export. The write
+    /// lock blocks application writes while SQLite produces a consistent copy.
+    pub async fn snapshot_to(&self, target: &Path) -> AppResult<()> {
+        let _guard = self.write_lock.lock().await;
+        self.db_path()?;
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        if target.exists() {
+            std::fs::remove_file(target)?;
+        }
+        let escaped = target.to_string_lossy().replace('\'', "''");
+        sqlx::query(&format!("VACUUM INTO '{escaped}'"))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    fn db_path(&self) -> AppResult<PathBuf> {
+        self.path.clone().ok_or_else(|| {
+            AppError::Invalid("in-memory databases cannot be exported as backup snapshots".into())
+        })
+    }
+
+    /// Rewrite absolute media paths after a backup is restored into a different vault location.
+    pub async fn rewrite_media_paths(
+        &self,
+        old_media_dir: &str,
+        new_media_dir: &Path,
+    ) -> AppResult<()> {
+        if old_media_dir == new_media_dir.to_string_lossy() {
+            return Ok(());
+        }
+        let _guard = self.write_lock.lock().await;
+        let meetings: Vec<(String, Option<String>, Option<String>)> =
+            sqlx::query_as("SELECT id, audio_file_path, system_audio_file_path FROM meetings")
+                .fetch_all(&self.pool)
+                .await?;
+        for (id, microphone, system) in meetings {
+            let rewritten_microphone = microphone
+                .as_deref()
+                .and_then(|path| remap_media_path(path, old_media_dir, new_media_dir));
+            let rewritten_system = system
+                .as_deref()
+                .and_then(|path| remap_media_path(path, old_media_dir, new_media_dir));
+            if rewritten_microphone.is_some() || rewritten_system.is_some() {
+                sqlx::query(
+                    "UPDATE meetings SET audio_file_path = ?1, system_audio_file_path = ?2 WHERE id = ?3",
+                )
+                .bind(rewritten_microphone.or(microphone))
+                .bind(rewritten_system.or(system))
+                .bind(id)
+                .execute(&self.pool)
+                .await?;
+            }
+        }
+        let screenshots: Vec<(String, String)> =
+            sqlx::query_as("SELECT id, file_path FROM screenshots")
+                .fetch_all(&self.pool)
+                .await?;
+        for (id, path) in screenshots {
+            if let Some(rewritten) = remap_media_path(&path, old_media_dir, new_media_dir) {
+                sqlx::query("UPDATE screenshots SET file_path = ?1 WHERE id = ?2")
+                    .bind(rewritten)
+                    .bind(id)
+                    .execute(&self.pool)
+                    .await?;
+            }
+        }
+        Ok(())
     }
 
     /// Re-index a single meeting's FTS5 document in O(1) lookup time via `meeting_fts_map`.

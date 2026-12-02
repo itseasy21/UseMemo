@@ -50,6 +50,10 @@ tracing = "0.1"
 transcribe-cpp = { version = "0.5.2", optional = true }
 uuid = { version = "1", features = ["serde", "v7"] }
 webp = "0.3"
+age = "0.11"
+tar = "0.4"
+flate2 = "1"
+tempfile = "3"
 
 # System-audio loopback. Each backend is only compiled on its own platform.
 [target.'cfg(target_os = "macos")'.dependencies]
