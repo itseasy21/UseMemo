@@ -393,6 +393,31 @@ impl Database {
         })
     }
 
+    /// Rewrite absolute media paths after a backup is restored into a different vault location.
+    pub async fn rewrite_media_paths(
+        &self,
+        old_media_dir: &str,
+        new_media_dir: &Path,
+    ) -> AppResult<()> {
+        let new_media_dir = new_media_dir.to_string_lossy();
+        if old_media_dir == new_media_dir {
+            return Ok(());
+        }
+        let _guard = self.write_lock.lock().await;
+        for statement in [
+            "UPDATE meetings SET audio_file_path = replace(audio_file_path, ?1, ?2) WHERE audio_file_path IS NOT NULL",
+            "UPDATE meetings SET system_audio_file_path = replace(system_audio_file_path, ?1, ?2) WHERE system_audio_file_path IS NOT NULL",
+            "UPDATE screenshots SET file_path = replace(file_path, ?1, ?2)",
+        ] {
+            sqlx::query(statement)
+                .bind(old_media_dir)
+                .bind(new_media_dir.as_ref())
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(())
+    }
+
     /// Re-index a single meeting's FTS5 document in O(1) lookup time via `meeting_fts_map`.
     async fn refresh_meeting_fts(conn: &mut SqliteConnection, meeting_id: &str) -> AppResult<()> {
         // Embedded copies are derived data. Drop them whenever searchable source

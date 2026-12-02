@@ -416,6 +416,7 @@ export function ModelManager() {
   const [backups, setBackups] = useState<BackupFileRecord[]>([]);
   const [creatingBackup, setCreatingBackup] = useState(false);
   const [restoringBackup, setRestoringBackup] = useState<string | null>(null);
+  const [confirmingRestore, setConfirmingRestore] = useState<string | null>(null);
   const [restoreStaged, setRestoreStaged] = useState(false);
   const inFlightDownloads = useRef<Set<string>>(new Set());
 
@@ -492,10 +493,11 @@ export function ModelManager() {
 
   const handleRestoreBackup = async (filename: string) => {
     if (!native || restoringBackup) return;
-    const confirmed = window.confirm(
-      "Restore this backup? Your current vault will be moved aside and the app must restart to finish.",
-    );
-    if (!confirmed) return;
+    if (confirmingRestore !== filename) {
+      setConfirmingRestore(filename);
+      return;
+    }
+    setConfirmingRestore(null);
     setRestoringBackup(filename);
     try {
       const outcome = await restoreEncryptedBackup(filename, backupPassphrase);
@@ -1198,7 +1200,7 @@ export function ModelManager() {
                         disabled={restoringBackup !== null || backupPassphrase.length < 12}
                         onClick={() => void handleRestoreBackup(backup.filename)}
                       >
-                        Restore
+                        {confirmingRestore === backup.filename ? "Confirm restore" : "Restore"}
                       </Button>
                     </div>
                   ))}

@@ -115,11 +115,23 @@ pub struct AudioRemovalOutcome {
     pub removed_bytes: u64,
 }
 
-fn remove_audio_files(paths: Vec<String>) -> std::io::Result<(usize, u64)> {
+fn remove_audio_files(
+    paths: Vec<String>,
+    media_root: std::path::PathBuf,
+) -> std::io::Result<(usize, u64)> {
     let mut removed_files = 0usize;
     let mut removed_bytes = 0u64;
+    let media_root = std::fs::canonicalize(media_root)?;
     for raw in paths {
         let path = std::path::PathBuf::from(&raw);
+        if let Ok(canonical) = std::fs::canonicalize(&path) {
+            if !canonical.starts_with(&media_root) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "retained audio path is outside the vault media directory",
+                ));
+            }
+        }
         match std::fs::metadata(&path) {
             Ok(metadata) if metadata.is_file() => {
                 let bytes = metadata.len();
@@ -174,8 +186,10 @@ pub async fn delete_meeting_audio(
         ));
     }
 
+    let _backup_guard = state.backup_lock.lock().await;
+    let media_root = state.paths.media_dir.clone();
     let (removed_files, removed_bytes) =
-        tokio::task::spawn_blocking(move || remove_audio_files(paths))
+        tokio::task::spawn_blocking(move || remove_audio_files(paths, media_root))
             .await
             .map_err(|error| AppError::Invalid(format!("audio cleanup task failed: {error}")))??;
 
@@ -943,11 +957,14 @@ mod tests {
         std::fs::write(&system, vec![0u8; 64]).unwrap();
         let missing = directory.path().join("missing.wav");
 
-        let (files, bytes) = remove_audio_files(vec![
-            microphone.to_string_lossy().into_owned(),
-            system.to_string_lossy().into_owned(),
-            missing.to_string_lossy().into_owned(),
-        ])
+        let (files, bytes) = remove_audio_files(
+            vec![
+                microphone.to_string_lossy().into_owned(),
+                system.to_string_lossy().into_owned(),
+                missing.to_string_lossy().into_owned(),
+            ],
+            directory.path().to_path_buf(),
+        )
         .unwrap();
 
         assert_eq!(files, 2);

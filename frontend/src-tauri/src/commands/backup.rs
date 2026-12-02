@@ -47,6 +47,7 @@ struct BackupManifest {
     brand_id: String,
     created_at: String,
     app_version: String,
+    media_dir: String,
 }
 
 fn invalid(message: impl Into<String>) -> AppError {
@@ -104,6 +105,7 @@ fn write_backup_archive<W: Write>(
         brand_id: brand_id.to_string(),
         created_at: Utc::now().to_rfc3339(),
         app_version: env!("CARGO_PKG_VERSION").into(),
+        media_dir: paths.media_dir.to_string_lossy().into_owned(),
     };
     let manifest_bytes = serde_json::to_vec_pretty(&manifest)?;
     let mut header = tar::Header::new_gnu();
@@ -141,6 +143,7 @@ pub async fn create_encrypted_backup(
             "stop the active recording before creating a backup",
         ));
     }
+    let _backup_guard = state.backup_lock.lock().await;
     let paths = state.paths.clone();
     let brand_id = state.brand.manifest().brand_id.clone();
     let passphrase = SecretString::from(passphrase);
@@ -253,7 +256,7 @@ fn unpack_backup_archive(archive_path: &Path, destination: &Path) -> AppResult<(
     Ok(())
 }
 
-fn read_manifest(staging: &Path, expected_brand: &str) -> AppResult<()> {
+fn read_manifest(staging: &Path, expected_brand: &str) -> AppResult<BackupManifest> {
     let bytes = fs::read(staging.join("manifest.json"))
         .map_err(|_| invalid("backup archive does not contain a manifest"))?;
     let manifest: BackupManifest = serde_json::from_slice(&bytes)?;
@@ -279,7 +282,7 @@ fn read_manifest(staging: &Path, expected_brand: &str) -> AppResult<()> {
     if &header != b"SQLite format 3\0" {
         return Err(invalid("backup vault database is not a SQLite database"));
     }
-    Ok(())
+    Ok(manifest)
 }
 
 #[tauri::command]
@@ -362,12 +365,15 @@ fn move_if_exists(source: &Path, target: &Path) -> AppResult<()> {
 /// Apply a validated pending restore before opening SQLite. The pending
 /// payload was already decrypted and validated by `restore_encrypted_backup`;
 /// startup only moves files while no database connection exists.
-pub fn apply_pending_restore(paths: &BrandPaths, expected_brand_id: &str) -> AppResult<bool> {
+pub fn apply_pending_restore(
+    paths: &BrandPaths,
+    expected_brand_id: &str,
+) -> AppResult<Option<String>> {
     let pending = paths.data_dir.join(PENDING_RESTORE_DIR);
     if !pending.is_dir() {
-        return Ok(false);
+        return Ok(None);
     }
-    read_manifest(&pending, expected_brand_id)?;
+    let manifest = read_manifest(&pending, expected_brand_id)?;
     let stamp = Utc::now().format("%Y%m%d-%H%M%S");
     let previous = paths.data_dir.join(format!("pre-restore-{stamp}"));
     fs::create_dir_all(&previous)?;
@@ -394,7 +400,7 @@ pub fn apply_pending_restore(paths: &BrandPaths, expected_brand_id: &str) -> App
     }
     fs::remove_dir_all(&pending)?;
     tracing::warn!(backup = %previous.display(), "restored encrypted vault backup");
-    Ok(true)
+    Ok(Some(manifest.media_dir))
 }
 
 #[tauri::command]
@@ -503,7 +509,8 @@ mod tests {
             "formatVersion": BACKUP_FORMAT_VERSION,
             "brandId": "usememo",
             "createdAt": "2026-12-03T00:00:00Z",
-            "appVersion": "test"
+            "appVersion": "test",
+            "mediaDir": paths.media_dir.to_string_lossy()
         });
         fs::write(
             pending.join("manifest.json"),
@@ -511,7 +518,7 @@ mod tests {
         )
         .unwrap();
 
-        assert!(apply_pending_restore(&paths, "usememo").unwrap());
+        assert!(apply_pending_restore(&paths, "usememo").unwrap().is_some());
         assert_eq!(fs::read(&paths.db_path).unwrap(), b"SQLite format 3\0new");
         assert_eq!(fs::read(paths.media_dir.join("new.png")).unwrap(), b"new");
         assert!(!pending.exists());
@@ -546,7 +553,8 @@ mod tests {
             "formatVersion": BACKUP_FORMAT_VERSION,
             "brandId": "other-brand",
             "createdAt": "2026-12-03T00:00:00Z",
-            "appVersion": "test"
+            "appVersion": "test",
+            "mediaDir": paths.media_dir.to_string_lossy()
         });
         fs::write(
             pending.join("manifest.json"),

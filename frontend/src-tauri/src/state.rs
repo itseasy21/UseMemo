@@ -98,6 +98,7 @@ pub struct AppState {
     /// Warm embedding worker keyed by model ID so hybrid search does not reload weights per keystroke.
     pub embedding_worker: Mutex<Option<(String, WorkerClient)>>,
     pub capture_lease: CaptureLease,
+    pub backup_lock: Mutex<()>,
     pub recording: Mutex<Option<RecordingRuntime>>,
     pub is_recording: Arc<AtomicBool>,
     /// Only one transcription runs at a time.
@@ -120,8 +121,13 @@ impl AppState {
         let paths = brand.paths()?;
         paths.ensure()?;
         init_logging(&paths.cache_dir);
-        crate::commands::backup::apply_pending_restore(&paths, &brand.manifest().brand_id)?;
+        let restored_media_prefix =
+            crate::commands::backup::apply_pending_restore(&paths, &brand.manifest().brand_id)?;
         let db = Database::connect(&paths.db_path).await?;
+        if let Some(old_media_dir) = restored_media_prefix {
+            db.rewrite_media_paths(&old_media_dir, &paths.media_dir)
+                .await?;
+        }
         let recovered_sessions = match db.recover_interrupted_meetings(&paths).await {
             Ok(count) => {
                 if count > 0 {
@@ -169,6 +175,7 @@ impl AppState {
             synthesis: RwLock::new(synthesis),
             embedding_worker: Mutex::new(None),
             capture_lease: CaptureLease::new(),
+            backup_lock: Mutex::new(()),
             recording: Mutex::new(None),
             is_recording: Arc::new(AtomicBool::new(false)),
             transcribing: Mutex::new(()),
