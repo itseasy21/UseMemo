@@ -18,6 +18,7 @@ use crate::screenshot::policy::{CaptureLease, CaptureScheduler};
 use crate::storage::Database;
 use crate::synthesis::orchestrator::SynthesisEngine;
 use crate::synthesis::types::SynthesisRequest;
+use memo_litert_bridge::WorkerClient;
 
 /// Engine placeholder when no local SLM runtime/weights are provisioned yet.
 /// Commands fail closed instead of silently falling back to a cloud call.
@@ -94,6 +95,8 @@ pub struct AppState {
     /// Hot-swappable synthesis engine so installing or switching models in Model
     /// Studio activates immediately without restarting the application.
     pub synthesis: RwLock<Arc<dyn SynthesisEngine>>,
+    /// Warm embedding worker keyed by model ID so hybrid search does not reload weights per keystroke.
+    pub embedding_worker: Mutex<Option<(String, WorkerClient)>>,
     pub capture_lease: CaptureLease,
     pub recording: Mutex<Option<RecordingRuntime>>,
     pub is_recording: Arc<AtomicBool>,
@@ -156,6 +159,7 @@ impl AppState {
             capture,
             ocr: RwLock::new(ocr),
             synthesis: RwLock::new(synthesis),
+            embedding_worker: Mutex::new(None),
             capture_lease: CaptureLease::new(),
             recording: Mutex::new(None),
             is_recording: Arc::new(AtomicBool::new(false)),

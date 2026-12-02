@@ -206,6 +206,7 @@ export type HostEventMap = {
   "synthesis:progress": SynthesisProgressPayload;
   "models:download-progress": ModelDownloadProgressPayload;
   "assistant:token": AssistantTokenPayload;
+  "semantic:index-ready": string;
   "meeting:changed": MeetingChangedPayload;
   "recording:stopped": RecordingStoppedPayload;
   "tray:action": TrayActionPayload;
@@ -225,6 +226,7 @@ export const HOST_EVENTS = {
   synthesisProgress: "synthesis:progress",
   modelDownloadProgress: "models:download-progress",
   assistantToken: "assistant:token",
+  semanticIndexReady: "semantic:index-ready",
   meetingChanged: "meeting:changed",
   recordingStopped: "recording:stopped",
   trayAction: "tray:action",

@@ -57,6 +57,7 @@ pub fn run() {
             }
             let call_detection_settings = state.paths.data_dir.join("call-detection.json");
             app.manage(state);
+            commands::search::spawn_embedding_index_backfill(app.handle());
             let call_detection = std::sync::Arc::new(call_detection::CallDetectionState::load(
                 call_detection_settings,
             ));
