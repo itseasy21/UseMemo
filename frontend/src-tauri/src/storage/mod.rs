@@ -349,6 +349,16 @@ impl Database {
 
     /// Re-index a single meeting's FTS5 document in O(1) lookup time via `meeting_fts_map`.
     async fn refresh_meeting_fts(conn: &mut SqliteConnection, meeting_id: &str) -> AppResult<()> {
+        // Embedded copies are derived data. Drop them whenever searchable source
+        // content changes so deleted notes/OCR text is not retained on disk.
+        sqlx::query("DELETE FROM meeting_embedding_chunks WHERE meeting_id = ?1")
+            .bind(meeting_id)
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query("DELETE FROM meeting_embedding_state WHERE meeting_id = ?1")
+            .bind(meeting_id)
+            .execute(&mut *conn)
+            .await?;
         let existing_rowid: Option<(i64,)> =
             sqlx::query_as("SELECT fts_rowid FROM meeting_fts_map WHERE meeting_id = ?1")
                 .bind(meeting_id)
@@ -2158,6 +2168,20 @@ mod tests {
                 .get(&meeting.id),
             Some(&"hash-one".to_string())
         );
+
+        db.save_note_blocks(&meeting.id, "updated", vec![note(1, "updated")])
+            .await
+            .unwrap();
+        assert!(db
+            .embedding_chunks("multilingual-e5-small")
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(db
+            .embedding_document_hashes("multilingual-e5-small")
+            .await
+            .unwrap()
+            .is_empty());
 
         db.delete_meeting(&meeting.id).await.unwrap();
         assert!(db
