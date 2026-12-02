@@ -173,48 +173,81 @@ fn partial_suffix_len(value: &str, needle: &str) -> usize {
         .unwrap_or(0)
 }
 
-/// Suppresses reasoning-model scratchpad tags while preserving visible output,
-/// even when `<think>` or `</think>` is split across token deltas.
-#[derive(Default)]
+#[derive(Default, PartialEq)]
+enum ReasoningFilterState {
+    #[default]
+    Deciding,
+    InReasoning,
+    Visible,
+}
+
+/// Suppresses a reasoning scratchpad only when it opens the model output.
+/// Later `<think>` text is passed through because it can be quoted meeting
+/// content rather than model scratchpad markup.
 struct ReasoningStreamFilter {
     pending: String,
-    in_reasoning: bool,
+    state: ReasoningFilterState,
+}
+
+impl Default for ReasoningStreamFilter {
+    fn default() -> Self {
+        Self {
+            pending: String::new(),
+            state: ReasoningFilterState::Deciding,
+        }
+    }
 }
 
 impl ReasoningStreamFilter {
     fn push(&mut self, delta: &str) -> String {
+        if self.state == ReasoningFilterState::Visible {
+            return delta.to_string();
+        }
+
         self.pending.push_str(delta);
         let mut visible = String::new();
         loop {
-            if self.in_reasoning {
-                if let Some(pos) = self.pending.find(REASONING_CLOSE) {
-                    self.pending.drain(..pos + REASONING_CLOSE.len());
-                    self.in_reasoning = false;
-                    continue;
+            match self.state {
+                ReasoningFilterState::InReasoning => {
+                    if let Some(pos) = self.pending.find(REASONING_CLOSE) {
+                        self.pending.drain(..pos + REASONING_CLOSE.len());
+                        self.state = ReasoningFilterState::Visible;
+                        continue;
+                    }
+                    let keep = partial_suffix_len(&self.pending, REASONING_CLOSE);
+                    let end = self.pending.len() - keep;
+                    self.pending.drain(..end);
+                    break;
                 }
-                let keep = partial_suffix_len(&self.pending, REASONING_CLOSE);
-                let end = self.pending.len() - keep;
-                self.pending.drain(..end);
-                break;
-            }
+                ReasoningFilterState::Visible => {
+                    visible.push_str(&self.pending);
+                    self.pending.clear();
+                    break;
+                }
+                ReasoningFilterState::Deciding => {
+                    let content = self.pending.trim_start();
+                    if content.is_empty()
+                        || (content.len() < REASONING_OPEN.len()
+                            && REASONING_OPEN.starts_with(content))
+                    {
+                        break;
+                    }
 
-            if let Some(pos) = self.pending.find(REASONING_OPEN) {
-                visible.push_str(&self.pending[..pos]);
-                self.pending.drain(..pos + REASONING_OPEN.len());
-                self.in_reasoning = true;
-                continue;
+                    if content.starts_with(REASONING_OPEN) {
+                        let leading = self.pending.len() - content.len();
+                        self.pending.drain(..leading + REASONING_OPEN.len());
+                        self.state = ReasoningFilterState::InReasoning;
+                    } else {
+                        self.state = ReasoningFilterState::Visible;
+                    }
+                }
             }
-            let keep = partial_suffix_len(&self.pending, REASONING_OPEN);
-            let end = self.pending.len() - keep;
-            visible.push_str(&self.pending[..end]);
-            self.pending.drain(..end);
-            break;
         }
         visible
     }
 
     fn finish(mut self) -> String {
-        if self.in_reasoning {
+        if self.state == ReasoningFilterState::InReasoning {
             String::new()
         } else {
             std::mem::take(&mut self.pending)
@@ -479,6 +512,28 @@ mod tests {
         let mut visible = filter.push("plain answer");
         visible.push_str(&filter.finish());
         assert_eq!(visible, "plain answer");
+    }
+
+    #[test]
+    fn reasoning_stream_filter_preserves_literal_tags_after_output_starts() {
+        let mut filter = ReasoningStreamFilter::default();
+        let mut visible = String::new();
+        for delta in ["The note quotes ", "<think>", "literally", "</think>", "."] {
+            visible.push_str(&filter.push(delta));
+        }
+        visible.push_str(&filter.finish());
+        assert_eq!(visible, "The note quotes <think>literally</think>.");
+    }
+
+    #[test]
+    fn reasoning_stream_filter_preserves_unmatched_literal_tag_after_output_starts() {
+        let mut filter = ReasoningStreamFilter::default();
+        let mut visible = String::new();
+        for delta in ["JSON example: ", "<think>", " remains text"] {
+            visible.push_str(&filter.push(delta));
+        }
+        visible.push_str(&filter.finish());
+        assert_eq!(visible, "JSON example: <think> remains text");
     }
 
     #[test]
