@@ -132,7 +132,9 @@ fn meeting_window_score(target: &VisualCaptureTarget) -> u32 {
     ]
     .iter()
     .any(|needle| title.contains(needle));
-    if specific_title || title.starts_with("meet - ") || title.contains(" - meet - ") {
+    let owner_prefixed_meet = format!("{} - meet - ", app.trim());
+    let meet_prefixed = title.starts_with("meet - ") || title.starts_with(&owner_prefixed_meet);
+    if specific_title || meet_prefixed {
         return 100;
     }
     if is_browser_app(&app) {
@@ -722,6 +724,19 @@ mod tests {
             height: 720,
         }];
         assert_eq!(choose_automatic_meeting_window(&macos_meet), Some(2));
+
+        let unrelated_middle_match = vec![VisualCaptureTarget {
+            kind: "window".into(),
+            id: 3,
+            title: "Design notes - Meet - planning".into(),
+            app_name: "Notes".into(),
+            width: 1280,
+            height: 720,
+        }];
+        assert_eq!(
+            choose_automatic_meeting_window(&unrelated_middle_match),
+            None
+        );
     }
 
     #[test]
