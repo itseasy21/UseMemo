@@ -39,7 +39,9 @@ jobs:
             os: windows-latest
             platform: windows
           - name: linux-x86_64
-            os: ubuntu-22.04
+            # pipewire-rs does not compile against Ubuntu 22.04's PipeWire
+            # 0.3.48 headers; use the newer validated Linux baseline.
+            os: ubuntu-24.04
             platform: linux
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90

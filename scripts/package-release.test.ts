@@ -40,6 +40,8 @@ test("Linux packaging installs capture headers", () => {
   const contents = fs
     .readFileSync(".github/workflows/package.yml", "utf8")
     .replace(/\r\n/g, "\n");
+  assert.match(contents, /os: ubuntu-24\.04/);
+  assert.doesNotMatch(contents, /os: ubuntu-22\.04/);
   assert.match(contents, /libpipewire-0\.3-dev/);
   assert.match(contents, /libpulse-dev/);
 });
