@@ -25,13 +25,13 @@ function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "use-memo-release-"));
 }
 
-test("release rebases keep empty recovery commits and retry tag pushes", () => {
+test("release rebases keep emptied recovery commits and retry tag pushes", () => {
   const workflow = fs
     .readFileSync(".github/workflows/release.yml", "utf8")
     .replace(/\r\n/g, "\n");
   assert.match(workflow, /cargo metadata --format-version 1/);
   assert.doesNotMatch(workflow, /cargo check --workspace --quiet/);
-  assert.match(workflow, /git rebase --keep-empty/);
+  assert.match(workflow, /git rebase --reapply-cherry-picks --empty=keep/);
   assert.match(workflow, /tag_pushed=false/);
   assert.match(workflow, /Could not push release tag after 3 attempts/);
 });

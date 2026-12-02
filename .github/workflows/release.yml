@@ -100,7 +100,7 @@ jobs:
               break
             fi
             git fetch origin "${GITHUB_REF_NAME}"
-            git rebase --keep-empty "origin/${GITHUB_REF_NAME}"
+            git rebase --reapply-cherry-picks --empty=keep "origin/${GITHUB_REF_NAME}"
             git tag -f -a "v${version}" -m "UseMemo v${version}"
           done
           if [ "$pushed" != "true" ]; then
