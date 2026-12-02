@@ -91,13 +91,12 @@ fn append_media_files<W: Write>(
     Ok(())
 }
 
-fn build_archive(
+fn write_backup_archive<W: Write>(
     snapshot: &Path,
     paths: &BrandPaths,
     brand_id: &str,
-    archive_path: &Path,
-) -> AppResult<()> {
-    let output = fs::File::create(archive_path)?;
+    output: W,
+) -> AppResult<W> {
     let encoder = GzEncoder::new(output, Compression::fast());
     let mut tar = tar::Builder::new(encoder);
     let manifest = BackupManifest {
@@ -116,7 +115,18 @@ fn build_archive(
     append_media_files(&mut tar, &paths.media_dir, Path::new("media"))?;
     tar.finish()?;
     let encoder = tar.into_inner()?;
-    encoder.finish()?;
+    Ok(encoder.finish()?)
+}
+
+#[cfg(test)]
+fn build_archive(
+    snapshot: &Path,
+    paths: &BrandPaths,
+    brand_id: &str,
+    archive_path: &Path,
+) -> AppResult<()> {
+    let output = fs::File::create(archive_path)?;
+    write_backup_archive(snapshot, paths, brand_id, output)?;
     Ok(())
 }
 
@@ -159,16 +169,12 @@ fn create_backup_blocking(
         Utc::now().format("%Y%m%d-%H%M%S-%3f")
     );
     let target = directory.join(filename);
-    let archive_path = temporary.path().join("backup.tar.gz");
-    build_archive(&snapshot, &paths, &brand_id, &archive_path)?;
-
     let encryptor = age::Encryptor::with_user_passphrase(passphrase);
-    let mut input = fs::File::open(&archive_path)?;
     let output = fs::File::create(&target)?;
-    let mut writer = encryptor
+    let writer = encryptor
         .wrap_output(output)
         .map_err(|error| invalid(format!("could not initialize backup encryption: {error}")))?;
-    std::io::copy(&mut input, &mut writer)?;
+    let writer = write_backup_archive(&snapshot, &paths, &brand_id, writer)?;
     writer
         .finish()
         .map_err(|error| invalid(format!("could not finish backup encryption: {error}")))?;
@@ -178,6 +184,7 @@ fn create_backup_blocking(
         fs::set_permissions(&target, fs::Permissions::from_mode(0o600))?;
     }
     let bytes = fs::metadata(&target)?.len();
+    drop(temporary);
     tracing::info!(path = %target.display(), bytes, "created encrypted vault backup");
     Ok(BackupOutcome {
         path: target.to_string_lossy().into_owned(),
