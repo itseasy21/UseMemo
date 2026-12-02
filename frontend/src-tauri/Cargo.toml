@@ -15,11 +15,13 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [features]
-default = ["asr", "system-audio"]
+default = ["asr", "system-audio", "wayland-portal"]
 # Bundled transcribe.cpp inference for on-device transcription.
 asr = ["dep:transcribe-cpp"]
 # Capture what the machine plays, in addition to the microphone.
 system-audio = ["dep:screencapturekit", "dep:wasapi", "dep:libpulse-sys"]
+# Native Wayland window capture through the XDG portal and PipeWire.
+wayland-portal = ["dep:pipewire", "dep:zbus"]
 # Reserved for Linux builds that compile the LLM worker with Vulkan support.
 
 [dependencies]
@@ -58,6 +60,8 @@ wasapi = { version = "0.27", optional = true }
 xcap = "0.4.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+pipewire = { version = "0.10", optional = true }
+zbus = { version = "5.15", optional = true }
 libpulse-sys = { version = "1.23", optional = true }
 transcribe-cpp = { version = "0.5.2", optional = true, features = ["vulkan"] }
 xcap = "0.4.1"

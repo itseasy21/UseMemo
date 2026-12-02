@@ -1,11 +1,12 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use chrono::Utc;
 use serde::Serialize;
 use tauri::State;
 
 use crate::commands::meetings::{audio_capabilities_for, AudioCapabilities};
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::logging::{active_log_dir, read_recent_logs};
 use crate::model_registry::{catalog, HardwareProfile};
 use crate::state::AppState;
@@ -77,6 +78,185 @@ async fn collect_bundle(state: &AppState, log_limit: usize) -> AppResult<Diagnos
         logs_dir: logs_dir.to_string_lossy().into_owned(),
         recent_logs,
     })
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemCheck {
+    pub id: String,
+    pub label: String,
+    pub status: String,
+    pub detail: String,
+}
+
+fn check(id: &str, label: &str, status: &str, detail: impl Into<String>) -> SystemCheck {
+    SystemCheck {
+        id: id.into(),
+        label: label.into(),
+        status: status.into(),
+        detail: detail.into(),
+    }
+}
+
+/// Run passive local readiness checks. These checks intentionally avoid meeting
+/// text, window titles, device names, and microphone audio so the result remains
+/// safe to include in a support conversation.
+#[tauri::command]
+pub async fn run_system_check(state: State<'_, AppState>) -> AppResult<Vec<SystemCheck>> {
+    let mut checks = Vec::new();
+
+    match state.db.vault_counts().await {
+        Ok(counts) => checks.push(check(
+            "vault-database",
+            "Vault database",
+            "pass",
+            format!(
+                "Database responds; {} meetings and {} transcript segments are indexed.",
+                counts.meetings, counts.transcript_segments
+            ),
+        )),
+        Err(error) => checks.push(check(
+            "vault-database",
+            "Vault database",
+            "fail",
+            format!("Database check failed: {error}"),
+        )),
+    }
+
+    let exports_dir = state.paths.exports_dir.clone();
+    let export_check = tokio::task::spawn_blocking(move || -> AppResult<()> {
+        std::fs::create_dir_all(&exports_dir)?;
+        let probe = exports_dir.join(format!(".system-check-{}", std::process::id()));
+        std::fs::write(&probe, b"ok")?;
+        std::fs::remove_file(&probe)?;
+        Ok(())
+    })
+    .await
+    .map_err(|error| AppError::Invalid(format!("system storage check panicked: {error}")))?;
+    match export_check {
+        Ok(()) => checks.push(check(
+            "export-storage",
+            "Export storage",
+            "pass",
+            "Export directory is writable.",
+        )),
+        Err(error) => checks.push(check(
+            "export-storage",
+            "Export storage",
+            "fail",
+            format!("Export directory is not writable: {error}"),
+        )),
+    }
+
+    let capabilities = audio_capabilities_for(&state);
+    if capabilities.system_audio {
+        let permission_detail = if capabilities.system_audio_permission_required
+            && !capabilities.system_audio_permission_granted
+        {
+            " Permission is not granted yet."
+        } else {
+            ""
+        };
+        checks.push(check(
+            "system-audio",
+            "System audio",
+            if capabilities.system_audio_permission_required
+                && !capabilities.system_audio_permission_granted
+            {
+                "warn"
+            } else {
+                "pass"
+            },
+            format!(
+                "{} capture is available.{}",
+                capabilities
+                    .system_backend
+                    .as_deref()
+                    .unwrap_or("System audio"),
+                permission_detail
+            ),
+        ));
+    } else {
+        checks.push(check(
+            "system-audio",
+            "System audio",
+            "warn",
+            "System audio capture is unavailable on this platform or build; microphone recording still works.",
+        ));
+    }
+
+    let capture = Arc::clone(&state.capture);
+    let device_check = tokio::task::spawn_blocking(move || {
+        let microphones =
+            memo_audio_capture::microphone::list_input_device_info().unwrap_or_default();
+        let visual = capture.list_targets().map(|targets| targets.len());
+        (microphones.len(), visual)
+    })
+    .await
+    .map_err(|error| AppError::Invalid(format!("device check panicked: {error}")))?;
+    let (microphone_count, visual_result) = device_check;
+
+    checks.push(check(
+        "microphone-devices",
+        "Microphone",
+        if microphone_count > 0 { "pass" } else { "warn" },
+        if microphone_count > 0 {
+            format!("{microphone_count} input device(s) detected. Run the signal test to confirm audible input.")
+        } else {
+            "No microphone input devices were detected.".to_string()
+        },
+    ));
+
+    if cfg!(any(
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "linux"
+    )) {
+        match visual_result {
+            Ok(0) => checks.push(check(
+                "meeting-window-capture",
+                "Meeting window capture",
+                "warn",
+                "No capturable windows are visible right now. Open the meeting window before recording.",
+            )),
+            Ok(count) => checks.push(check(
+                "meeting-window-capture",
+                "Meeting window capture",
+                "pass",
+                format!("{count} capturable window target(s) are visible; automatic capture still selects only recognized meeting windows."),
+            )),
+            Err(error) => checks.push(check(
+                "meeting-window-capture",
+                "Meeting window capture",
+                "warn",
+                format!("Window capture could not be enumerated: {error}"),
+            )),
+        }
+    } else {
+        checks.push(check(
+            "meeting-window-capture",
+            "Meeting window capture",
+            "warn",
+            "Meeting window capture is not part of the mobile capture path.",
+        ));
+    }
+
+    let catalog = catalog(&state.brand.manifest().model_registry, &state.hardware);
+    let complete = catalog
+        .iter()
+        .filter(|artifact| artifact.is_installed(&state.paths.models_dir))
+        .count();
+    checks.push(check(
+        "local-models",
+        "Local models",
+        if complete > 0 { "pass" } else { "warn" },
+        format!(
+            "{complete} of {} catalog models are fully downloaded on this device.",
+            catalog.len()
+        ),
+    ));
+
+    Ok(checks)
 }
 
 #[tauri::command]

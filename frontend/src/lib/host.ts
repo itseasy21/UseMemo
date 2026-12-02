@@ -348,6 +348,13 @@ export type ExportDiagnosticsOutcomeRecord = {
   logLines: number;
 };
 
+export type SystemCheckRecord = {
+  id: string;
+  label: string;
+  status: "pass" | "warn" | "fail" | string;
+  detail: string;
+};
+
 export type CreateMeetingPayload = {
   title?: string;
   screenshotIntervalSec?: number;
@@ -399,6 +406,10 @@ export function exportDiagnostics(destinationDir?: string) {
   return invokeHost<ExportDiagnosticsOutcomeRecord>("export_diagnostics", {
     destinationDir: destinationDir ?? null,
   });
+}
+
+export function runSystemCheck() {
+  return invokeHost<SystemCheckRecord[]>("run_system_check");
 }
 
 // --- Meetings & Recording ---

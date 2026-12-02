@@ -152,13 +152,21 @@ cross-platform window/display backend. Automatic capture is privacy-first: it re
 recognized meeting window and captures only that window, never the whole display. Users
 can still explicitly choose a window or an entire display.
 
-Linux X11 and XWayland windows can be enumerated and captured directly. Native Wayland
-window enumeration is platform-restricted, and display capture depends on compositor
-protocols, so automatic window capture may be unavailable there. Tests and the demo harness
-use the synthetic backend via `MEMO_SYNTHETIC_CAPTURE=1`.
+Linux X11 and XWayland windows can be enumerated and captured directly. On native
+Wayland, UseMemo uses the XDG ScreenCast portal and PipeWire when direct enumeration
+cannot resolve a meeting window. The first capture opens the compositor's window picker;
+frames are limited to that selected window, permission is requested only while the app is
+running, and the PipeWire stream is released when recording stops or a one-shot manual
+capture finishes. Tests and the demo harness use the synthetic backend via
+`MEMO_SYNTHETIC_CAPTURE=1`.
 
-**Unblock:** add a persistent Linux Wayland portal/PipeWire capture session behind the
-same `ScreenCapture` trait, with the existing dHash/dedup path unchanged.
+**Remaining limits:** Wayland does not let applications enumerate other windows or choose
+the meeting window automatically, so the user must pick it in the system dialog once per
+capture session. Portal behavior varies by compositor. The optional `wayland-portal`
+build feature requires PipeWire system headers compatible with the Rust bindings; the
+validated Linux build image is Ubuntu 24.04. Older source-build environments can disable
+it with `--no-default-features --features asr,system-audio` while retaining X11/XWayland
+capture.
 
 ## Slide OCR
 
