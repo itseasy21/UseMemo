@@ -366,6 +366,17 @@ impl Database {
         &self.pool
     }
 
+    /// Return distinct local media file references for passive integrity checks.
+    /// Paths remain inside the process; callers must report counts rather than paths.
+    pub async fn media_file_references(&self) -> AppResult<Vec<String>> {
+        sqlx::query_scalar(
+            "SELECT audio_file_path FROM meetings WHERE audio_file_path IS NOT NULL              UNION SELECT system_audio_file_path FROM meetings WHERE system_audio_file_path IS NOT NULL              UNION SELECT file_path FROM screenshots",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Into::into)
+    }
+
     /// Re-index a single meeting's FTS5 document in O(1) lookup time via `meeting_fts_map`.
     async fn refresh_meeting_fts(conn: &mut SqliteConnection, meeting_id: &str) -> AppResult<()> {
         // Embedded copies are derived data. Drop them whenever searchable source
@@ -2387,6 +2398,52 @@ mod tests {
         let stored = db.get_meeting(&meeting.id).await.unwrap();
         assert_eq!(stored.system_audio_file_path, None);
         assert_eq!(stored.system_audio_started_at_ms, 0);
+    }
+
+    #[tokio::test]
+    async fn media_file_references_include_audio_and_screenshots_once() {
+        let db = db().await;
+        let meeting = db
+            .create_meeting(CreateMeetingInput {
+                title: Some("Media references".into()),
+                screenshot_interval_sec: Some(10),
+                asr_model_id: Some("whisper-small".into()),
+                asr_language: Some("auto".into()),
+                slm_model_id: Some("gemma-e4b".into()),
+                folder_id: None,
+                diarization: None,
+            })
+            .await
+            .unwrap();
+        db.set_audio_file_paths(
+            &meeting.id,
+            Some("/vault/m/audio.wav"),
+            Some("/vault/m/audio-system.wav"),
+            0,
+        )
+        .await
+        .unwrap();
+        db.insert_screenshot(
+            &meeting.id,
+            NewScreenshot {
+                start_ms: 0,
+                end_ms: 1,
+                file_path: "/vault/m/slide.webp".into(),
+                width: 100,
+                height: 100,
+                dhash: "0000000000000000".into(),
+                capture_trigger: "manual".into(),
+                ocr_extracted_text: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let references = db.media_file_references().await.unwrap();
+        assert_eq!(references.len(), 3);
+        assert!(references.contains(&"/vault/m/audio.wav".to_string()));
+        assert!(references.contains(&"/vault/m/audio-system.wav".to_string()));
+        assert!(references.contains(&"/vault/m/slide.webp".to_string()));
     }
 
     #[tokio::test]

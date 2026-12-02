@@ -123,6 +123,57 @@ pub async fn run_system_check(state: State<'_, AppState>) -> AppResult<Vec<Syste
         )),
     }
 
+    match state.db.media_file_references().await {
+        Ok(references) => {
+            let media_root = state.paths.media_dir.clone();
+            let integrity = tokio::task::spawn_blocking(move || {
+                let canonical_root = std::fs::canonicalize(&media_root).ok();
+                let mut missing = 0usize;
+                let mut outside = 0usize;
+                for raw in &references {
+                    let path = PathBuf::from(raw);
+                    if !path.is_file() {
+                        missing += 1;
+                    }
+                    if let (Some(root), Ok(canonical)) =
+                        (&canonical_root, std::fs::canonicalize(&path))
+                    {
+                        if !canonical.starts_with(root) {
+                            outside += 1;
+                        }
+                    }
+                }
+                (references.len(), missing, outside)
+            })
+            .await
+            .map_err(|error| {
+                AppError::Invalid(format!("media integrity check panicked: {error}"))
+            })?;
+            let (total, missing, outside) = integrity;
+            let status = if missing > 0 || outside > 0 {
+                "warn"
+            } else {
+                "pass"
+            };
+            let detail = if total == 0 {
+                "No retained audio or screenshot files are referenced yet.".to_string()
+            } else if missing == 0 && outside == 0 {
+                format!("{total} referenced media file(s) are present inside the vault.")
+            } else {
+                format!(
+                    "{missing} of {total} referenced media file(s) are missing; {outside} resolve outside the vault."
+                )
+            };
+            checks.push(check("media-files", "Media files", status, detail));
+        }
+        Err(error) => checks.push(check(
+            "media-files",
+            "Media files",
+            "fail",
+            format!("Media reference check failed: {error}"),
+        )),
+    }
+
     let exports_dir = state.paths.exports_dir.clone();
     let export_check = tokio::task::spawn_blocking(move || -> AppResult<()> {
         std::fs::create_dir_all(&exports_dir)?;
