@@ -198,6 +198,7 @@ export type ModelRoleId =
   | "fallback_asr"
   | "diarization_segmentation"
   | "speaker_embedding"
+  | "search_embedding"
   | "slide_ocr"
   | "slm"
   | "pro_slm";

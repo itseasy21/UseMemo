@@ -154,6 +154,29 @@ pub async fn verify_model(
     let valid = files
         .iter()
         .all(|file| file.status == ModelFileVerificationStatus::Valid);
+    if valid && artifact.role == ModelRole::SearchEmbedding {
+        let mut client = super::search::spawn_embedding_worker(&state, &artifact)
+            .await
+            .map_err(|error| {
+                AppError::Invalid(format!(
+                    "semantic search model passed checksum verification but could not be loaded: {error}"
+                ))
+            })?;
+        let embeddings = client
+            .embed(vec!["passage: local model verification".into()])
+            .await
+            .map_err(|error| {
+                AppError::Invalid(format!(
+                    "semantic search model loaded but inference verification failed: {error}"
+                ))
+            })?;
+        let _ = client.shutdown().await;
+        if embeddings.first().is_none_or(|vector| vector.is_empty()) {
+            return Err(AppError::Invalid(
+                "semantic search model verification returned no embedding".into(),
+            ));
+        }
+    }
     let mut removed_bytes = 0u64;
     if !valid {
         for file in &artifact.files {
@@ -223,6 +246,10 @@ pub async fn download_model(
         reports.push(report);
     }
 
+    if artifact.role == ModelRole::SearchEmbedding {
+        super::search::spawn_embedding_index_backfill(&app);
+    }
+
     if matches!(artifact.role, ModelRole::Slm | ModelRole::ProSlm) {
         let engine_id = state.refresh_synthesis_engine(Some(&artifact.id)).await;
         tracing::info!(
@@ -247,6 +274,17 @@ pub async fn cancel_model_download(
 pub async fn delete_model(state: State<'_, AppState>, artifact_id: String) -> AppResult<u64> {
     let artifact = find_artifact(&state, &artifact_id)?;
     let _ = state.models.cancel(&artifact_id).await;
+    if artifact.role == ModelRole::SearchEmbedding {
+        let mut worker = state.embedding_worker.lock().await;
+        if worker
+            .as_ref()
+            .is_some_and(|(model_id, _)| model_id == &artifact.id)
+        {
+            if let Some((_, client)) = worker.take() {
+                let _ = client.shutdown().await;
+            }
+        }
+    }
     let mut removed = 0u64;
     for file in &artifact.files {
         let path = artifact.local_path(&state.paths.models_dir, &file.filename);
@@ -283,7 +321,9 @@ pub async fn delete_model(state: State<'_, AppState>, artifact_id: String) -> Ap
         ModelRole::SlideOcr => {
             state.ocr.read().await.reset();
         }
-        ModelRole::DiarizationSegmentation | ModelRole::SpeakerEmbedding => {}
+        ModelRole::SearchEmbedding
+        | ModelRole::DiarizationSegmentation
+        | ModelRole::SpeakerEmbedding => {}
     }
 
     Ok(removed)

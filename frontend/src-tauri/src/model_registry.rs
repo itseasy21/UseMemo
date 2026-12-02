@@ -287,6 +287,7 @@ pub enum ModelRole {
     FallbackAsr,
     DiarizationSegmentation,
     SpeakerEmbedding,
+    SearchEmbedding,
     SlideOcr,
     Slm,
     ProSlm,
@@ -442,6 +443,22 @@ pub fn qwen3_4b_gguf() -> ModelFile {
     }
 }
 
+pub fn multilingual_e5_small() -> ModelFile {
+    ModelFile {
+        filename: "multilingual-e5-small-q8_0.gguf".into(),
+        size_bytes: 132_439_008,
+        sha256: "e011debc1208e31bf7b6aebee2d9fc8bd2ca11694a77ed66ac9d0c9d0a877c93".into(),
+    }
+}
+
+pub fn bge_small_en() -> ModelFile {
+    ModelFile {
+        filename: "bge-small-en-v1.5-q4_k_m.gguf".into(),
+        size_bytes: 24_808_576,
+        sha256: "363a0a4855dff6c653e06efe3209157debcf7f74e52d0d7c71e2747cd523043e".into(),
+    }
+}
+
 pub fn ocrs_text_detection() -> ModelFile {
     ModelFile {
         filename: "text-detection.rten".into(),
@@ -492,6 +509,7 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                     "whisper-small" => hardware.tier != HardwareTier::High,
                     "gemma-4-e4b-it" => hardware.tier == HardwareTier::High,
                     "qwen3.5-4b" => hardware.tier != HardwareTier::High,
+                    "multilingual-e5-small" => true,
                     _ => false,
                 };
                 art
@@ -586,6 +604,30 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                     .into(),
             min_ram_gb: 16,
             recommended: high_tier,
+            accelerator: slm_accel.into(),
+        },
+        ModelArtifact {
+            id: "multilingual-e5-small".into(),
+            role: ModelRole::SearchEmbedding,
+            repo: "TwinSunsLLC/multilingual-e5-small-gguf".into(),
+            files: vec![multilingual_e5_small()],
+            description:
+                "Compact multilingual embedding model for semantic search across meeting transcripts and notes"
+                    .into(),
+            min_ram_gb: 4,
+            recommended: true,
+            accelerator: slm_accel.into(),
+        },
+        ModelArtifact {
+            id: "bge-small-en".into(),
+            role: ModelRole::SearchEmbedding,
+            repo: "CompendiumLabs/bge-small-en-v1.5-gguf".into(),
+            files: vec![bge_small_en()],
+            description:
+                "Very lightweight English embedding model for fast semantic search on resource-constrained devices"
+                    .into(),
+            min_ram_gb: 2,
+            recommended: false,
             accelerator: slm_accel.into(),
         },
     ]

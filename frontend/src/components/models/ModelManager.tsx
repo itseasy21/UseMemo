@@ -12,6 +12,7 @@ import {
   HardDrive,
   Loader2,
   RefreshCw,
+  Search,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -46,6 +47,7 @@ type CatalogItem = {
   name: string;
   roleLabel: string;
   isSynthesis: boolean;
+  isSearch: boolean;
   isOcr: boolean;
   repo: string;
   description: string;
@@ -102,6 +104,19 @@ const FRIENDLY_NAMES: Record<
       "Higher-quality local reasoning for complex multi-speaker meetings and nuanced follow-up questions.",
     badge: "Best quality",
   },
+  "multilingual-e5-small": {
+    title: "Multilingual E5 Small",
+    subtitle: "Multilingual semantic search",
+    summary:
+      "Finds related meeting content even when the exact words do not match. Supports multilingual vaults.",
+    badge: "Recommended",
+  },
+  "bge-small-en": {
+    title: "BGE Small EN",
+    subtitle: "Lightweight English semantic search",
+    summary: "Very small English-only embedding model for fast semantic search on modest hardware.",
+    badge: "Lightweight",
+  },
 };
 
 const DISPLAY_ORDER: Record<string, number> = {
@@ -111,6 +126,8 @@ const DISPLAY_ORDER: Record<string, number> = {
   "ocrs-text": 5,
   "qwen3.5-4b": 10,
   "gemma-4-e4b-it": 11,
+  "multilingual-e5-small": 20,
+  "bge-small-en": 21,
 };
 
 function formatModelDisplayName(id: string): string {
@@ -126,21 +143,29 @@ function formatModelDisplayName(id: string): string {
     .join(" ");
 }
 
-function roleLabelFor(role: string): { label: string; isSynthesis: boolean; isOcr: boolean } {
+function roleLabelFor(role: string): {
+  label: string;
+  isSynthesis: boolean;
+  isSearch: boolean;
+  isOcr: boolean;
+} {
+  const base = { isSynthesis: false, isSearch: false, isOcr: false };
   switch (role) {
     case "asr":
-      return { label: "Voice to Text", isSynthesis: false, isOcr: false };
+      return { ...base, label: "Voice to Text" };
     case "fallback_asr":
-      return { label: "Compact Voice to Text", isSynthesis: false, isOcr: false };
+      return { ...base, label: "Compact Voice to Text" };
     case "slm":
-      return { label: "Meeting Summary", isSynthesis: true, isOcr: false };
+      return { ...base, label: "Meeting Summary", isSynthesis: true };
     case "pro_slm":
-      return { label: "Pro Meeting Summary", isSynthesis: true, isOcr: false };
+      return { ...base, label: "Pro Meeting Summary", isSynthesis: true };
+    case "search_embedding":
+      return { ...base, label: "Semantic Search", isSearch: true };
     case "slide_ocr":
-      return { label: "Slide OCR", isSynthesis: false, isOcr: true };
+      return { ...base, label: "Slide OCR", isOcr: true };
     default:
       return {
-        isOcr: false,
+        ...base,
         label: role,
         isSynthesis: role.toLowerCase().includes("synthesis") || role.toLowerCase().includes("slm"),
       };
@@ -174,7 +199,7 @@ function GlassModelCard({
   onVerify: () => void;
   canPrefer?: boolean;
 }) {
-  const Icon = model.isSynthesis ? Sparkles : AudioLines;
+  const Icon = model.isSearch ? Search : model.isSynthesis ? Sparkles : AudioLines;
   const size = totalBytes(model.files);
   const friendly = FRIENDLY_NAMES[model.id];
   const isInstalled = model.status === "installed";
@@ -339,6 +364,7 @@ function demoCatalogInitial(): CatalogItem[] {
     name: formatModelDisplayName(m.id),
     roleLabel: m.role,
     isSynthesis: m.role.toLowerCase().includes("synthesis"),
+    isSearch: false,
     isOcr: m.role === "slide_ocr",
     repo: m.repo,
     description: m.description,
@@ -387,12 +413,13 @@ export function ModelManager() {
       return hub.models.map((entry) => {
         const current = prevMap.get(entry.artifact.id);
         const isDownloading = inFlightDownloads.current.has(entry.artifact.id);
-        const { label, isSynthesis, isOcr } = roleLabelFor(entry.artifact.role);
+        const { label, isSynthesis, isSearch, isOcr } = roleLabelFor(entry.artifact.role);
         return {
           id: entry.artifact.id,
           name: formatModelDisplayName(entry.artifact.id),
           roleLabel: label,
           isSynthesis,
+          isSearch,
           isOcr,
           repo: entry.artifact.repo,
           description: entry.artifact.description,
@@ -585,7 +612,7 @@ export function ModelManager() {
   const speechModels = useMemo(
     () =>
       catalog
-        .filter((item) => !item.isSynthesis && !item.isOcr)
+        .filter((item) => !item.isSynthesis && !item.isSearch && !item.isOcr)
         .sort((a, b) => (DISPLAY_ORDER[a.id] ?? 99) - (DISPLAY_ORDER[b.id] ?? 99)),
     [catalog],
   );
@@ -596,6 +623,19 @@ export function ModelManager() {
         .sort((a, b) => (DISPLAY_ORDER[a.id] ?? 99) - (DISPLAY_ORDER[b.id] ?? 99)),
     [catalog],
   );
+  const searchModels = useMemo(
+    () =>
+      catalog
+        .filter((item) => item.isSearch)
+        .sort((a, b) => (DISPLAY_ORDER[a.id] ?? 99) - (DISPLAY_ORDER[b.id] ?? 99)),
+    [catalog],
+  );
+  const activeSearchModelId = useMemo(() => {
+    const installed = searchModels.filter((item) => item.status === "installed");
+    return (
+      installed.find((item) => item.id === "multilingual-e5-small")?.id ?? installed[0]?.id ?? null
+    );
+  }, [searchModels]);
   const synthesisModels = useMemo(
     () =>
       catalog
@@ -642,7 +682,7 @@ export function ModelManager() {
               AI Models
             </h1>
             <p className="mt-1.5 max-w-[540px] text-[13.5px] leading-6 text-text-muted">
-              Download once to transcribe audio, generate summaries, and chat with your meetings
+              Download once to transcribe audio, search meetings, generate summaries, and chat
               completely offline.
             </p>
           </div>
@@ -800,6 +840,42 @@ export function ModelManager() {
                     "accent",
                   );
                 }}
+              />
+            ))}
+          </div>
+        </section>
+
+        {/* Section 3: Semantic search */}
+        <section aria-labelledby="search-models-heading" className="mt-8">
+          <div className="mb-3.5 flex items-center justify-between">
+            <div>
+              <h2
+                id="search-models-heading"
+                className="flex items-center gap-2 text-[15px] font-semibold tracking-[-0.01em] text-text-primary"
+              >
+                <Search className="size-4 text-accent-primary" aria-hidden="true" />
+                Semantic Search
+              </h2>
+              <p className="mt-0.5 text-xs text-text-muted">
+                Finds related meeting content when the exact words do not match.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {searchModels.map((model) => (
+              <GlassModelCard
+                key={model.id}
+                model={model}
+                selected={activeSearchModelId === model.id}
+                busyDelete={Boolean(deletingIds[model.id])}
+                busyVerify={Boolean(verifyingIds[model.id])}
+                canPrefer={false}
+                onDownload={() => void handleDownload(model)}
+                onCancel={() => void handleCancelDownload(model)}
+                onDelete={() => void handleDelete(model)}
+                onVerify={() => void handleVerify(model)}
+                onPrefer={() => {}}
               />
             ))}
           </div>

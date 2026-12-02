@@ -11,7 +11,26 @@ use uuid::Uuid;
 
 use crate::brand::BrandPaths;
 use crate::error::{AppError, AppResult};
+use crate::models::sha256_bytes;
 use crate::synthesis::types::SynthesisItemDraft;
+
+pub fn semantic_document_hash(document: &SemanticDocument) -> String {
+    let mut serialized = String::new();
+    for value in [
+        &document.title,
+        &document.manual_notes,
+        &document.transcript_body,
+        &document.synthesis_body,
+        &document.slide_ocr_body,
+        &document.speaker_names,
+    ] {
+        serialized.push_str(&value.len().to_string());
+        serialized.push(':');
+        serialized.push_str(value);
+        serialized.push('\n');
+    }
+    sha256_bytes(serialized.as_bytes())
+}
 
 pub const DEFAULT_TITLE: &str = "Untitled memo";
 pub const STATUS_RECORDING: &str = "recording";
@@ -223,6 +242,34 @@ pub struct SearchHit {
     pub rank: f64,
 }
 
+#[derive(Debug, Clone, FromRow)]
+pub struct SemanticDocument {
+    pub meeting_id: String,
+    pub title: String,
+    pub manual_notes: String,
+    pub transcript_body: String,
+    pub synthesis_body: String,
+    pub slide_ocr_body: String,
+    pub speaker_names: String,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct StoredEmbeddingChunk {
+    pub meeting_id: String,
+    pub title: String,
+    pub folder_id: Option<String>,
+    pub chunk_index: i64,
+    pub content: String,
+    pub embedding: Vec<u8>,
+    pub dimensions: i64,
+}
+
+pub struct NewEmbeddingChunk<'a> {
+    pub chunk_index: i64,
+    pub content: &'a str,
+    pub embedding: &'a [f32],
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SynthesisItemPatch {
@@ -321,6 +368,16 @@ impl Database {
 
     /// Re-index a single meeting's FTS5 document in O(1) lookup time via `meeting_fts_map`.
     async fn refresh_meeting_fts(conn: &mut SqliteConnection, meeting_id: &str) -> AppResult<()> {
+        // Embedded copies are derived data. Drop them whenever searchable source
+        // content changes so deleted notes/OCR text is not retained on disk.
+        sqlx::query("DELETE FROM meeting_embedding_chunks WHERE meeting_id = ?1")
+            .bind(meeting_id)
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query("DELETE FROM meeting_embedding_state WHERE meeting_id = ?1")
+            .bind(meeting_id)
+            .execute(&mut *conn)
+            .await?;
         let existing_rowid: Option<(i64,)> =
             sqlx::query_as("SELECT fts_rowid FROM meeting_fts_map WHERE meeting_id = ?1")
                 .bind(meeting_id)
@@ -1667,6 +1724,113 @@ impl Database {
             .collect())
     }
 
+    pub async fn semantic_documents(&self) -> AppResult<Vec<SemanticDocument>> {
+        Ok(sqlx::query_as::<_, SemanticDocument>(
+            r#"
+            SELECT meeting_id, title, manual_notes, transcript_body, synthesis_body, slide_ocr_body, speaker_names
+            FROM meeting_search_documents
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    pub async fn embedding_document_hashes(
+        &self,
+        model_id: &str,
+    ) -> AppResult<std::collections::HashMap<String, String>> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT meeting_id, document_hash FROM meeting_embedding_state WHERE model_id = ?1",
+        )
+        .bind(model_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    pub async fn replace_embedding_chunks(
+        &self,
+        meeting_id: &str,
+        model_id: &str,
+        document_hash: &str,
+        chunks: &[NewEmbeddingChunk<'_>],
+    ) -> AppResult<()> {
+        let _guard = self.write_lock.lock().await;
+        let mut tx = self.pool.begin().await?;
+        let current = sqlx::query_as::<_, SemanticDocument>(
+            r#"
+            SELECT meeting_id, title, manual_notes, transcript_body, synthesis_body, slide_ocr_body, speaker_names
+            FROM meeting_search_documents
+            WHERE meeting_id = ?1
+            "#,
+        )
+        .bind(meeting_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let current_hash = current.as_ref().map(semantic_document_hash);
+        if current_hash.as_deref() != Some(document_hash) {
+            tx.rollback().await?;
+            return Ok(());
+        }
+        sqlx::query("DELETE FROM meeting_embedding_chunks WHERE meeting_id = ?1 AND model_id = ?2")
+            .bind(meeting_id)
+            .bind(model_id)
+            .execute(&mut *tx)
+            .await?;
+        let now = Utc::now().timestamp_millis();
+        for chunk in chunks {
+            let mut bytes = Vec::with_capacity(chunk.embedding.len() * 4);
+            for value in chunk.embedding {
+                bytes.extend_from_slice(&value.to_le_bytes());
+            }
+            sqlx::query(
+                r#"
+                INSERT INTO meeting_embedding_chunks (
+                    id, meeting_id, model_id, chunk_index, content, embedding, dimensions, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                "#,
+            )
+            .bind(Uuid::now_v7().to_string())
+            .bind(meeting_id)
+            .bind(model_id)
+            .bind(chunk.chunk_index)
+            .bind(chunk.content)
+            .bind(bytes)
+            .bind(chunk.embedding.len() as i64)
+            .bind(now)
+            .execute(&mut *tx)
+            .await?;
+        }
+        sqlx::query(
+            r#"
+            INSERT OR REPLACE INTO meeting_embedding_state (meeting_id, model_id, document_hash, updated_at)
+            VALUES (?1, ?2, ?3, ?4)
+            "#,
+        )
+        .bind(meeting_id)
+        .bind(model_id)
+        .bind(document_hash)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn embedding_chunks(&self, model_id: &str) -> AppResult<Vec<StoredEmbeddingChunk>> {
+        Ok(sqlx::query_as::<_, StoredEmbeddingChunk>(
+            r#"
+            SELECT c.meeting_id, m.title, m.folder_id, c.chunk_index, c.content, c.embedding, c.dimensions
+            FROM meeting_embedding_chunks c
+            JOIN meetings m ON m.id = c.meeting_id
+            WHERE c.model_id = ?1
+            "#,
+        )
+        .bind(model_id)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     pub async fn rebuild_search_index(&self) -> AppResult<()> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
@@ -1973,6 +2137,116 @@ mod tests {
         assert!(hits[0]
             .snippet
             .contains("&lt;img src=x onerror=alert(&#39;pwn&#39;)&gt;"));
+    }
+
+    #[tokio::test]
+    async fn semantic_embedding_chunks_roundtrip_and_cascade() {
+        let db = db().await;
+        let meeting = db
+            .create_meeting(CreateMeetingInput {
+                title: Some("Semantic planning".into()),
+                ..CreateMeetingInput::default()
+            })
+            .await
+            .unwrap();
+        db.save_note_blocks(
+            &meeting.id,
+            "remember migration risk",
+            vec![note(1, "remember migration risk")],
+        )
+        .await
+        .unwrap();
+        db.insert_transcript_segment(
+            &meeting.id,
+            transcript_seg(1, "PostgreSQL migration needs rollback rehearsal"),
+        )
+        .await
+        .unwrap();
+
+        let documents = db.semantic_documents().await.unwrap();
+        let document = documents
+            .iter()
+            .find(|document| document.meeting_id == meeting.id)
+            .unwrap();
+        assert!(document.manual_notes.contains("migration risk"));
+        assert!(document.transcript_body.contains("PostgreSQL migration"));
+
+        let original_hash = semantic_document_hash(document);
+        db.replace_embedding_chunks(
+            &meeting.id,
+            "multilingual-e5-small",
+            &original_hash,
+            &[
+                NewEmbeddingChunk {
+                    chunk_index: 0,
+                    content: "first chunk",
+                    embedding: &[1.0, 0.5, -0.25],
+                },
+                NewEmbeddingChunk {
+                    chunk_index: 1,
+                    content: "second chunk",
+                    embedding: &[0.0, 2.0, 4.0],
+                },
+            ],
+        )
+        .await
+        .unwrap();
+        let chunks = db.embedding_chunks("multilingual-e5-small").await.unwrap();
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(chunks[0].dimensions, 3);
+        assert_eq!(chunks[0].embedding.len(), 12);
+        assert_eq!(chunks[0].title, "Semantic planning");
+        assert_eq!(
+            db.embedding_document_hashes("multilingual-e5-small")
+                .await
+                .unwrap()
+                .get(&meeting.id),
+            Some(&original_hash)
+        );
+
+        db.save_note_blocks(&meeting.id, "updated", vec![note(1, "updated")])
+            .await
+            .unwrap();
+        assert!(db
+            .embedding_chunks("multilingual-e5-small")
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(db
+            .embedding_document_hashes("multilingual-e5-small")
+            .await
+            .unwrap()
+            .is_empty());
+
+        db.replace_embedding_chunks(
+            &meeting.id,
+            "multilingual-e5-small",
+            &original_hash,
+            &[NewEmbeddingChunk {
+                chunk_index: 0,
+                content: "stale chunk",
+                embedding: &[1.0],
+            }],
+        )
+        .await
+        .unwrap();
+        assert!(db
+            .embedding_chunks("multilingual-e5-small")
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(db
+            .embedding_document_hashes("multilingual-e5-small")
+            .await
+            .unwrap()
+            .is_empty());
+
+        db.delete_meeting(&meeting.id).await.unwrap();
+        assert!(db
+            .embedding_chunks("multilingual-e5-small")
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]
