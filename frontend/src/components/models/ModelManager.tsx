@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   AudioLines,
   Check,
   ChevronDown,
@@ -11,6 +12,7 @@ import {
   FolderOpen,
   HardDrive,
   Loader2,
+  Mic,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -33,10 +35,14 @@ import {
   exportDiagnostics,
   getBrandConfig,
   listModels,
+  probeMicrophone,
+  runSystemCheck,
   setAccelerationMode,
   verifyModel,
   type HardwareProfileRecord,
+  type MicrophoneProbeOutcomeRecord,
   type ModelFileRecord,
+  type SystemCheckRecord,
 } from "@/lib/host";
 import { formatHostError, isTauri } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
@@ -362,6 +368,7 @@ function demoCatalogInitial(): CatalogItem[] {
 
 export function ModelManager() {
   const pushToast = useWorkspaceStore((state) => state.pushToast);
+  const selectedMicrophone = useWorkspaceStore((state) => state.selectedMicrophone);
   const selectedModelId = useWorkspaceStore((state) => state.selectedModelId);
   const setSelectedModel = useWorkspaceStore((state) => state.setSelectedModel);
   const selectedAsrModelId = useWorkspaceStore((state) => state.selectedAsrModelId);
@@ -378,6 +385,10 @@ export function ModelManager() {
   const [verifyingIds, setVerifyingIds] = useState<Record<string, boolean>>({});
   const [availableBytes, setAvailableBytes] = useState<number | null>(null);
   const [exportingDiag, setExportingDiag] = useState(false);
+  const [systemChecks, setSystemChecks] = useState<SystemCheckRecord[]>([]);
+  const [runningChecks, setRunningChecks] = useState(false);
+  const [testingMic, setTestingMic] = useState(false);
+  const [micProbe, setMicProbe] = useState<MicrophoneProbeOutcomeRecord | null>(null);
   const inFlightDownloads = useRef<Set<string>>(new Set());
 
   const refreshHub = useCallback(async () => {
@@ -587,6 +598,43 @@ export function ModelManager() {
       pushToast("Diagnostics export failed", formatHostError(error), "danger");
     } finally {
       setExportingDiag(false);
+    }
+  };
+
+  const handleRunSystemCheck = async () => {
+    if (!native || runningChecks) return;
+    setRunningChecks(true);
+    try {
+      const result = await runSystemCheck();
+      setSystemChecks(result ?? []);
+      pushToast("System check complete", "Local readiness checks finished.", "success");
+    } catch (error) {
+      pushToast("System check failed", formatHostError(error), "danger");
+    } finally {
+      setRunningChecks(false);
+    }
+  };
+
+  const handleProbeMicrophone = async () => {
+    if (!native || testingMic) return;
+    setTestingMic(true);
+    setMicProbe(null);
+    try {
+      const outcome = await probeMicrophone(selectedMicrophone || null);
+      if (outcome) {
+        setMicProbe(outcome);
+        pushToast(
+          outcome.silent ? "Microphone opened silently" : "Microphone signal detected",
+          outcome.silent
+            ? "Audio frames arrived, but the input stayed very quiet. Check the selected input and gain."
+            : `${outcome.deviceName} · peak ${Math.round(outcome.peakDbfs)} dBFS`,
+          outcome.silent ? "accent" : "success",
+        );
+      }
+    } catch (error) {
+      pushToast("Microphone test failed", formatHostError(error), "danger");
+    } finally {
+      setTestingMic(false);
     }
   };
 
@@ -868,6 +916,81 @@ export function ModelManager() {
               </Button>
             )}
           </div>
+          {native && (
+            <div className="border-t border-[var(--glass-border)] px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium text-text-primary">System check</p>
+                  <p className="mt-1 text-[11px] text-text-muted">
+                    Validate local storage, devices, capture support, and microphone input without
+                    saving meeting content.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leading={
+                      runningChecks ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <ShieldCheck className="size-3.5" />
+                      )
+                    }
+                    disabled={runningChecks}
+                    onClick={() => void handleRunSystemCheck()}
+                  >
+                    Run checks
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leading={
+                      testingMic ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Mic className="size-3.5" />
+                      )
+                    }
+                    disabled={testingMic}
+                    onClick={() => void handleProbeMicrophone()}
+                  >
+                    Test microphone
+                  </Button>
+                </div>
+              </div>
+              {micProbe && (
+                <div className="glass-subtle mt-3 rounded-xl px-3 py-2 text-[11px] text-text-muted">
+                  Microphone: {micProbe.deviceName} · {micProbe.durationMs} ms · peak{" "}
+                  {Math.round(micProbe.peakDbfs)} dBFS
+                  {micProbe.silent ? " · input very quiet" : " · signal detected"}
+                </div>
+              )}
+              {systemChecks.length > 0 && (
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {systemChecks.map((item) => (
+                    <div key={item.id} className="glass-subtle rounded-xl px-3 py-2.5">
+                      <div className="flex items-center gap-2 text-xs font-medium text-text-primary">
+                        {item.status === "pass" ? (
+                          <Check className="size-3.5 text-accent-primary" aria-hidden="true" />
+                        ) : (
+                          <AlertTriangle
+                            className={cn(
+                              "size-3.5",
+                              item.status === "fail" ? "text-red-400" : "text-amber-400",
+                            )}
+                            aria-hidden="true"
+                          />
+                        )}
+                        {item.label}
+                      </div>
+                      <p className="mt-1.5 text-[11px] leading-5 text-text-muted">{item.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </details>
       </div>
     </AppShell>
