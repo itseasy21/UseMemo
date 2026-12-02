@@ -12,7 +12,7 @@ use std::io::{self, BufReader, BufWriter, Write};
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
-use llama_cpp_2::context::params::LlamaContextParams;
+use llama_cpp_2::context::params::{LlamaContextParams, LlamaPoolingType};
 use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::params::LlamaModelParams;
@@ -361,6 +361,60 @@ fn run_generation<W: Write>(
     Ok(full_text)
 }
 
+fn run_embedding(
+    backend: &LlamaBackend,
+    loaded: &LoadedModel,
+    texts: &[String],
+) -> Result<Vec<Vec<f32>>, String> {
+    if texts.is_empty() {
+        return Ok(Vec::new());
+    }
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .saturating_sub(1)
+        .clamp(1, 8) as i32;
+    let mut output = Vec::with_capacity(texts.len());
+
+    for text in texts {
+        let mut tokens = loaded.model.vocab().tokenize(text.as_bytes(), true, true);
+        if tokens.is_empty() {
+            return Err("embedding text tokenized to zero tokens".into());
+        }
+        let max_tokens = loaded.max_seq_len.clamp(128, 512) as usize;
+        tokens.truncate(max_tokens.saturating_sub(2).max(1));
+        let ctx_len = (tokens.len() as u32 + 8)
+            .next_power_of_two()
+            .clamp(128, 1024);
+        let ctx_params = LlamaContextParams::default()
+            .with_n_ctx(NonZeroU32::new(ctx_len))
+            .with_n_batch(512)
+            .with_n_ubatch(512)
+            .with_n_threads(threads)
+            .with_n_threads_batch(threads)
+            .with_embeddings(true)
+            .with_pooling_type(LlamaPoolingType::Mean);
+        let mut ctx = loaded
+            .model
+            .new_context(backend, ctx_params)
+            .map_err(|err| format!("cannot allocate embedding context: {err}"))?;
+        let mut batch = LlamaBatch::new(512, 1);
+        for (index, token) in tokens.iter().enumerate() {
+            batch
+                .add(*token, index as i32, &[0], true)
+                .map_err(|err| format!("embedding batch add failed: {err}"))?;
+        }
+        ctx.decode(&mut batch)
+            .map_err(|err| format!("embedding decode failed: {err}"))?;
+        let embedding = ctx
+            .embeddings_seq_ith(0)
+            .map_err(|err| format!("embedding output unavailable: {err}"))?;
+        output.push(embedding.to_vec());
+    }
+
+    Ok(output)
+}
+
 fn can_retry_prestream_on_cpu(message: &str) -> bool {
     message.starts_with("cannot allocate llama context")
         || message.starts_with("batch add failed")
@@ -488,6 +542,38 @@ fn main() {
                         model: model_ref.map(|m| m.path.to_string_lossy().into_owned()),
                     },
                 );
+            }
+            WorkerRequest::Embed { texts } => {
+                let Some(model) = loaded_model.as_ref() else {
+                    let _ = send_response(
+                        &mut writer,
+                        &WorkerResponse::Error {
+                            id: Some(envelope.id),
+                            message: "no GGUF model is loaded in the embedding worker".into(),
+                        },
+                    );
+                    continue;
+                };
+                match run_embedding(&backend, model, &texts) {
+                    Ok(embeddings) => {
+                        let _ = send_response(
+                            &mut writer,
+                            &WorkerResponse::Embedding {
+                                id: envelope.id,
+                                embeddings,
+                            },
+                        );
+                    }
+                    Err(message) => {
+                        let _ = send_response(
+                            &mut writer,
+                            &WorkerResponse::Error {
+                                id: Some(envelope.id),
+                                message,
+                            },
+                        );
+                    }
+                }
             }
             WorkerRequest::Generate {
                 system,

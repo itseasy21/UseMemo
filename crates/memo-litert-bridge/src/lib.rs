@@ -67,6 +67,9 @@ pub enum WorkerRequest {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         grammar: Option<String>,
     },
+    Embed {
+        texts: Vec<String>,
+    },
     Ping,
     Shutdown,
 }
@@ -93,6 +96,10 @@ pub enum WorkerResponse {
         id: u64,
         text: String,
     },
+    Embedding {
+        id: u64,
+        embeddings: Vec<Vec<f32>>,
+    },
     Error {
         #[serde(default)]
         id: Option<u64>,
@@ -104,7 +111,9 @@ pub enum WorkerResponse {
 impl WorkerResponse {
     pub fn id(&self) -> Option<u64> {
         match self {
-            Self::Token { id, .. } | Self::Result { id, .. } => Some(*id),
+            Self::Token { id, .. } | Self::Result { id, .. } | Self::Embedding { id, .. } => {
+                Some(*id)
+            }
             Self::Error { id, .. } => *id,
             Self::Ready { .. } | Self::Pong => None,
         }

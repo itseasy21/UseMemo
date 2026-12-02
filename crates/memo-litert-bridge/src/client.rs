@@ -101,6 +101,17 @@ impl WorkerClient {
                 WorkerResponse::Result { id: result_id, .. } if *result_id == id => {
                     return Ok(response);
                 }
+                // Ready/Pong intentionally carry no request id in the stdio protocol.
+                // WorkerClient serializes requests, so either one is terminal for the
+                // currently awaited operation.
+                WorkerResponse::Ready { .. } | WorkerResponse::Pong => {
+                    return Ok(response);
+                }
+                WorkerResponse::Embedding {
+                    id: embedding_id, ..
+                } if *embedding_id == id => {
+                    return Ok(response);
+                }
                 WorkerResponse::Error {
                     id: Some(error_id), ..
                 } if *error_id == id => return Ok(response),
@@ -215,6 +226,18 @@ impl WorkerClient {
         }
     }
 
+    pub async fn embed(&mut self, texts: Vec<String>) -> BridgeResult<Vec<Vec<f32>>> {
+        let response = self.request(WorkerRequest::Embed { texts }).await?;
+        match response {
+            WorkerResponse::Embedding { embeddings, .. } => Ok(embeddings),
+            WorkerResponse::Error { message, .. } => Err(BridgeError::Worker(message)),
+            other => Err(BridgeError::Protocol(format!(
+                "expected embedding, got {}",
+                response_name(&other)
+            ))),
+        }
+    }
+
     pub async fn shutdown(mut self) -> BridgeResult<()> {
         let _ = self.request(WorkerRequest::Shutdown).await;
         match tokio::time::timeout(Duration::from_secs(5), self.child.wait()).await {
@@ -240,6 +263,7 @@ fn response_name(response: &WorkerResponse) -> &'static str {
         WorkerResponse::Ready { .. } => "ready",
         WorkerResponse::Token { .. } => "token",
         WorkerResponse::Result { .. } => "result",
+        WorkerResponse::Embedding { .. } => "embedding",
         WorkerResponse::Error { .. } => "error",
         WorkerResponse::Pong => "pong",
     }

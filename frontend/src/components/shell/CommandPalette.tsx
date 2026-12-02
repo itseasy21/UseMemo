@@ -253,7 +253,7 @@ export function CommandPalette() {
       void searchVaultHost(trimmed, { limit: 24 }).then((hits) => {
         if (!cancelled) setHostHits(hits ?? []);
       });
-    }, 100);
+    }, 450);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -472,7 +472,7 @@ export function CommandPalette() {
 
       return [
         { id: "commands", label: "Commands", items: matchedCommands },
-        { id: "vault-hits", label: "SQLite FTS5 Matches", items: ftsItems },
+        { id: "vault-hits", label: "Local meeting matches", items: ftsItems },
         { id: "assistant", label: "Assistant", items: askAssistantItems },
       ].filter((section) => section.items.length > 0);
     }

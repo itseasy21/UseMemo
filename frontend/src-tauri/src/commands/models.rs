@@ -280,6 +280,17 @@ pub async fn delete_model(state: State<'_, AppState>, artifact_id: String) -> Ap
                 "refreshed synthesis engine after deleting model"
             );
         }
+        ModelRole::SearchEmbedding => {
+            let mut worker = state.embedding_worker.lock().await;
+            if worker
+                .as_ref()
+                .is_some_and(|(model_id, _)| model_id == &artifact.id)
+            {
+                if let Some((_, client)) = worker.take() {
+                    let _ = client.shutdown().await;
+                }
+            }
+        }
         ModelRole::DiarizationSegmentation | ModelRole::SpeakerEmbedding => {}
     }
 
