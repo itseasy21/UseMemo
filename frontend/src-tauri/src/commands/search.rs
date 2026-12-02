@@ -11,7 +11,8 @@ use crate::state::AppState;
 use crate::storage::{Folder, NewEmbeddingChunk, SearchFilters, SearchHit, SemanticDocument};
 use crate::synthesis::sidecar::discover_worker;
 
-const EMBEDDING_CHUNK_CHARS: usize = 1000;
+const EMBEDDING_CHUNK_CHARS: usize = 800;
+const EMBEDDING_CHUNK_OVERLAP_CHARS: usize = 160;
 const MAX_CHUNKS_PER_MEETING: usize = 80;
 const EMBEDDING_BATCH_TEXTS: usize = 24;
 
@@ -78,7 +79,11 @@ fn push_section_chunks(output: &mut Vec<String>, title: &str, section: &str, bod
         }
         let text: String = chars[start..end].iter().collect();
         output.push(format!("Meeting: {title}\n{section}: {text}"));
-        start = end;
+        if end >= chars.len() {
+            break;
+        }
+        let overlapped = end.saturating_sub(EMBEDDING_CHUNK_OVERLAP_CHARS);
+        start = if overlapped > start { overlapped } else { end };
     }
 }
 
@@ -93,12 +98,6 @@ fn semantic_chunks(document: &SemanticDocument) -> Vec<String> {
     push_section_chunks(
         &mut chunks,
         &document.title,
-        "Transcript",
-        &document.transcript_body,
-    );
-    push_section_chunks(
-        &mut chunks,
-        &document.title,
         "Summary",
         &document.synthesis_body,
     );
@@ -107,6 +106,12 @@ fn semantic_chunks(document: &SemanticDocument) -> Vec<String> {
         &document.title,
         "Shared slides",
         &document.slide_ocr_body,
+    );
+    push_section_chunks(
+        &mut chunks,
+        &document.title,
+        "Transcript",
+        &document.transcript_body,
     );
     if chunks.is_empty() {
         chunks.push(format!(
@@ -466,6 +471,27 @@ mod tests {
         assert!(chunks.len() <= MAX_CHUNKS_PER_MEETING);
         assert!(chunks[0].contains("Meeting: Pricing review"));
         assert!(chunks.iter().any(|chunk| chunk.contains("Transcript:")));
+    }
+
+    #[test]
+    fn semantic_chunks_prioritize_summary_and_slides_before_long_transcript() {
+        let document = SemanticDocument {
+            meeting_id: "m1".into(),
+            title: "Review".into(),
+            manual_notes: String::new(),
+            transcript_body: "transcript details ".repeat(8_000),
+            synthesis_body: "important decision summary".into(),
+            slide_ocr_body: "roadmap slide text".into(),
+            speaker_names: String::new(),
+        };
+        let chunks = semantic_chunks(&document);
+        assert_eq!(chunks.len(), MAX_CHUNKS_PER_MEETING);
+        assert!(chunks
+            .iter()
+            .any(|chunk| chunk.contains("important decision summary")));
+        assert!(chunks
+            .iter()
+            .any(|chunk| chunk.contains("roadmap slide text")));
     }
 
     #[test]

@@ -377,38 +377,60 @@ fn run_embedding(
     let mut output = Vec::with_capacity(texts.len());
 
     for text in texts {
-        let mut tokens = loaded.model.vocab().tokenize(text.as_bytes(), true, true);
+        let tokens = loaded.model.vocab().tokenize(text.as_bytes(), true, true);
         if tokens.is_empty() {
             return Err("embedding text tokenized to zero tokens".into());
         }
-        let max_tokens = loaded.max_seq_len.clamp(128, 512) as usize;
-        tokens.truncate(max_tokens.saturating_sub(2).max(1));
-        let ctx_len = (tokens.len() as u32 + 8)
-            .next_power_of_two()
-            .clamp(128, 1024);
-        let ctx_params = LlamaContextParams::default()
-            .with_n_ctx(NonZeroU32::new(ctx_len))
-            .with_n_batch(512)
-            .with_n_ubatch(512)
-            .with_n_threads(threads)
-            .with_n_threads_batch(threads)
-            .with_embeddings(true);
-        let mut ctx = loaded
-            .model
-            .new_context(backend, ctx_params)
-            .map_err(|err| format!("cannot allocate embedding context: {err}"))?;
-        let mut batch = LlamaBatch::new(512, 1);
-        for (index, token) in tokens.iter().enumerate() {
-            batch
-                .add(*token, index as i32, &[0], true)
-                .map_err(|err| format!("embedding batch add failed: {err}"))?;
+        let window_tokens = (loaded.max_seq_len.clamp(128, 512) as usize)
+            .saturating_sub(2)
+            .max(1);
+        let mut pooled: Option<Vec<f32>> = None;
+        let mut window_count = 0usize;
+
+        for window in tokens.chunks(window_tokens) {
+            let ctx_len = (window.len() as u32 + 8)
+                .next_power_of_two()
+                .clamp(128, 1024);
+            let ctx_params = LlamaContextParams::default()
+                .with_n_ctx(NonZeroU32::new(ctx_len))
+                .with_n_batch(512)
+                .with_n_ubatch(512)
+                .with_n_threads(threads)
+                .with_n_threads_batch(threads)
+                .with_embeddings(true);
+            let mut ctx = loaded
+                .model
+                .new_context(backend, ctx_params)
+                .map_err(|err| format!("cannot allocate embedding context: {err}"))?;
+            let mut batch = LlamaBatch::new(512, 1);
+            for (index, token) in window.iter().enumerate() {
+                batch
+                    .add(*token, index as i32, &[0], true)
+                    .map_err(|err| format!("embedding batch add failed: {err}"))?;
+            }
+            ctx.decode(&mut batch)
+                .map_err(|err| format!("embedding decode failed: {err}"))?;
+            let embedding = ctx
+                .embeddings_seq_ith(0)
+                .map_err(|err| format!("embedding output unavailable: {err}"))?;
+            match &mut pooled {
+                Some(sum) => {
+                    for (total, value) in sum.iter_mut().zip(embedding.iter()) {
+                        *total += value;
+                    }
+                }
+                None => pooled = Some(embedding.to_vec()),
+            }
+            window_count += 1;
         }
-        ctx.decode(&mut batch)
-            .map_err(|err| format!("embedding decode failed: {err}"))?;
-        let embedding = ctx
-            .embeddings_seq_ith(0)
-            .map_err(|err| format!("embedding output unavailable: {err}"))?;
-        output.push(embedding.to_vec());
+
+        let mut embedding = pooled.ok_or("embedding input produced no windows")?;
+        if window_count > 1 {
+            for value in &mut embedding {
+                *value /= window_count as f32;
+            }
+        }
+        output.push(embedding);
     }
 
     Ok(output)
