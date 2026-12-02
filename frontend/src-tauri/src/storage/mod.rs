@@ -419,6 +419,15 @@ impl Database {
         .map_err(Into::into)
     }
 
+    /// Run SQLite's structural quick check. Results are kept inside the process;
+    /// health reporting exposes only pass/fail counts rather than schema details.
+    pub async fn quick_check(&self) -> AppResult<Vec<String>> {
+        sqlx::query_scalar("PRAGMA quick_check")
+            .fetch_all(&self.pool)
+            .await
+            .map_err(Into::into)
+    }
+
     /// Write a consistent database snapshot for local backup export. The write
     /// lock blocks application writes while SQLite produces a consistent copy.
     pub async fn snapshot_to(&self, target: &Path) -> AppResult<()> {
@@ -2512,6 +2521,13 @@ mod tests {
         let stored = db.get_meeting(&meeting.id).await.unwrap();
         assert_eq!(stored.system_audio_file_path, None);
         assert_eq!(stored.system_audio_started_at_ms, 0);
+    }
+
+    #[tokio::test]
+    async fn quick_check_reports_ok_for_empty_vault() {
+        let db = db().await;
+        let rows = db.quick_check().await.unwrap();
+        assert_eq!(rows, vec!["ok".to_string()]);
     }
 
     #[tokio::test]
