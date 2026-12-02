@@ -119,14 +119,28 @@ jobs:
               break
             fi
             git fetch origin "${GITHUB_REF_NAME}"
-            git rebase "origin/${GITHUB_REF_NAME}"
+            git rebase --keep-empty "origin/${GITHUB_REF_NAME}"
             git tag -f -a "v${version}" -m "UseMemo v${version}"
           done
           if [ "$pushed" != "true" ]; then
             echo "::error::Could not push release commit after 3 attempts."
             exit 1
           fi
-          git push -f origin "v${version}"
+          # Tag pushes can hit transient git hosting errors after the commit
+          # itself has landed. Retry them so a later queued release does not
+          # need to reconstruct the missing tag.
+          tag_pushed=false
+          for attempt in 1 2 3; do
+            if git push -f origin "v${version}"; then
+              tag_pushed=true
+              break
+            fi
+            sleep $((attempt * 5))
+          done
+          if [ "$tag_pushed" != "true" ]; then
+            echo "::error::Could not push release tag after 3 attempts."
+            exit 1
+          fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   package:
