@@ -54,7 +54,7 @@ import {
   type SearchDoc,
 } from "@/lib/search";
 import { SEEK_HANDOFF_PREFIX } from "@/lib/session-keys";
-import { formatHostError, isTauri } from "@/lib/tauri";
+import { formatHostError, isTauri, listenEvent } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace";
 
@@ -249,14 +249,24 @@ export function CommandPalette() {
       return;
     }
     let cancelled = false;
-    const timer = window.setTimeout(() => {
+    let unlisten: (() => void) | undefined;
+    const runSearch = () => {
       void searchVaultHost(trimmed, { limit: 24 }).then((hits) => {
         if (!cancelled) setHostHits(hits ?? []);
       });
-    }, 450);
+    };
+    const timer = window.setTimeout(runSearch, 450);
+    void listenEvent("semantic:index-ready", runSearch).then((dispose) => {
+      if (cancelled) {
+        dispose();
+      } else {
+        unlisten = dispose;
+      }
+    });
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      unlisten?.();
     };
   }, [native, open, query]);
 

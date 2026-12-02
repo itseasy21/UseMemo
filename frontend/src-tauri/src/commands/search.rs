@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use memo_litert_bridge::WorkerClient;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::error::{AppError, AppResult};
 use crate::model_registry::{catalog, ModelArtifact, ModelRole};
@@ -205,8 +205,13 @@ pub(crate) fn spawn_embedding_index_backfill(app: &AppHandle) {
             }
         }
         let client = &mut guard.as_mut().expect("embedding worker initialized").1;
-        if let Err(error) = ensure_embedding_index(&state, &artifact, client).await {
-            tracing::warn!(error = %error, "semantic search indexing pass failed");
+        match ensure_embedding_index(&state, &artifact, client).await {
+            Ok(()) => {
+                let _ = app.emit("semantic:index-ready", artifact.id.clone());
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "semantic search indexing pass failed");
+            }
         }
     });
 }
