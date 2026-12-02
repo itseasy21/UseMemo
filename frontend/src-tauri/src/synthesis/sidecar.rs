@@ -536,6 +536,74 @@ mod tests {
         assert_eq!(visible, "JSON example: <think> remains text");
     }
 
+    #[tokio::test]
+    async fn real_qwen_sidecar_generates_chat_and_structured_json_when_provided() {
+        let (Ok(worker), Ok(model)) = (
+            std::env::var("MEMO_LITERT_WORKER"),
+            std::env::var("MEMO_TEST_QWEN_MODEL"),
+        ) else {
+            eprintln!("skipping real sidecar test: worker or model path is not set");
+            return;
+        };
+        if !Path::new(&worker).is_file() || !Path::new(&model).is_file() {
+            eprintln!("skipping real sidecar test: worker or model file is missing");
+            return;
+        }
+
+        let engine = SidecarEngine::with_context_len(
+            PathBuf::from(worker),
+            PathBuf::from(model),
+            "cpu",
+            4_096,
+            Arc::new(AtomicBool::new(false)),
+        );
+        let streamed = Arc::new(std::sync::Mutex::new(String::new()));
+        let streamed_ref = Arc::clone(&streamed);
+        let on_token = move |delta: &str| {
+            streamed_ref.lock().unwrap().push_str(delta);
+        };
+
+        let answer = engine
+            .generate_streaming(
+                SynthesisRequest {
+                    system: "You answer only using the supplied meeting transcript. Be concise."
+                        .into(),
+                    user: "Transcript: Alex said the project deadline is Friday and he will send the pricing proposal tomorrow morning.\nQuestion: What will Alex send, and when?".into(),
+                    temperature: 0.1,
+                    top_p: 0.9,
+                    top_k: 40,
+                    max_output_tokens: 96,
+                    grammar: None,
+                },
+                &on_token,
+            )
+            .await
+            .unwrap();
+        assert!(!answer.contains("<think>"));
+        assert!(answer.to_ascii_lowercase().contains("pricing proposal"));
+
+        streamed.lock().unwrap().clear();
+        let raw_json = engine
+            .generate_streaming(
+                SynthesisRequest {
+                    system: "You extract meeting facts as strict JSON. Use only evidence ids T-00:01.".into(),
+                    user: "CONTEXT DOCUMENT\n---\n[T-00:01] Alex said the project deadline is Friday and he will send the pricing proposal tomorrow morning.\n---\nReturn the JSON object now.".into(),
+                    temperature: 0.0,
+                    top_p: 1.0,
+                    top_k: 1,
+                    max_output_tokens: 512,
+                    grammar: Some(crate::synthesis::types::JSON_OBJECT_GBNF.into()),
+                },
+                &on_token,
+            )
+            .await
+            .unwrap();
+        assert!(!raw_json.contains("<think>"));
+        crate::synthesis::parse::parse_synthesis(&raw_json).unwrap();
+        assert!(!streamed.lock().unwrap().contains("<think>"));
+        engine.unload().await.unwrap();
+    }
+
     #[test]
     fn cpu_preference_wins_over_metal() {
         let mut hardware = HardwareProfile::with_ram(16 * crate::model_registry::GIB);
