@@ -132,7 +132,7 @@ fn meeting_window_score(target: &VisualCaptureTarget) -> u32 {
     ]
     .iter()
     .any(|needle| title.contains(needle));
-    if specific_title || title.starts_with("meet - ") {
+    if specific_title || title.starts_with("meet - ") || title.contains(" - meet - ") {
         return 100;
     }
     if is_browser_app(&app) {
@@ -146,9 +146,6 @@ fn meeting_window_score(target: &VisualCaptureTarget) -> u32 {
         "microsoft teams",
         "teams",
         "zoom",
-        "whatsapp",
-        "slack",
-        "discord",
         "webex",
         "gotomeeting",
         "bluejeans",
@@ -702,6 +699,29 @@ mod tests {
             choose_automatic_meeting_window(&meeting_about_usememo),
             Some(3)
         );
+    }
+
+    #[test]
+    fn automatic_capture_rejects_chat_home_windows_and_matches_prefixed_meet_titles() {
+        let slack_chat = vec![VisualCaptureTarget {
+            kind: "window".into(),
+            id: 1,
+            title: "general".into(),
+            app_name: "Slack".into(),
+            width: 1280,
+            height: 720,
+        }];
+        assert_eq!(choose_automatic_meeting_window(&slack_chat), None);
+
+        let macos_meet = vec![VisualCaptureTarget {
+            kind: "window".into(),
+            id: 2,
+            title: "Google Chrome - Meet - product-sync".into(),
+            app_name: "Google Chrome".into(),
+            width: 1280,
+            height: 720,
+        }];
+        assert_eq!(choose_automatic_meeting_window(&macos_meet), Some(2));
     }
 
     #[test]
