@@ -346,6 +346,7 @@ function demoCatalogInitial(): CatalogItem[] {
 
 export function ModelManager() {
   const pushToast = useWorkspaceStore((state) => state.pushToast);
+  const selectedMicrophone = useWorkspaceStore((state) => state.selectedMicrophone);
   const selectedModelId = useWorkspaceStore((state) => state.selectedModelId);
   const setSelectedModel = useWorkspaceStore((state) => state.setSelectedModel);
   const selectedAsrModelId = useWorkspaceStore((state) => state.selectedAsrModelId);
@@ -596,7 +597,7 @@ export function ModelManager() {
     setTestingMic(true);
     setMicProbe(null);
     try {
-      const outcome = await probeMicrophone(null);
+      const outcome = await probeMicrophone(selectedMicrophone || null);
       if (outcome) {
         setMicProbe(outcome);
         pushToast(
