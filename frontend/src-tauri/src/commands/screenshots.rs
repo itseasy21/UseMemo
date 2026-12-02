@@ -76,7 +76,11 @@ async fn capture_manual_offline(
     }
     let now = Utc::now().timestamp_millis();
     let started_at = now.saturating_sub(meeting.duration_ms.max(0));
-    capture_once(state, &mut scheduler, MANUAL_TRIGGER, now, started_at).await
+    let result = capture_once(state, &mut scheduler, MANUAL_TRIGGER, now, started_at).await;
+    // Manual offline captures are one-shot actions. Do not keep a portal
+    // window stream open after the requested frame has been taken.
+    state.capture.end_capture_session();
+    result
 }
 
 /// Capture, deduplicate, encode, persist, and describe one frame off the Tokio

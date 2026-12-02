@@ -749,6 +749,7 @@ pub async fn stop_recording(
     let mut failure: Option<String> = None;
 
     let _ = runtime.cancel.send(true);
+    state.capture.end_capture_session();
     if let Some(audio) = runtime.audio.take() {
         match tokio::task::spawn_blocking(move || audio.stop()).await {
             Ok(Ok(finished)) => outcome = Some(finished),
