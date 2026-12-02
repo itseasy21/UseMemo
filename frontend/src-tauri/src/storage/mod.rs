@@ -11,7 +11,26 @@ use uuid::Uuid;
 
 use crate::brand::BrandPaths;
 use crate::error::{AppError, AppResult};
+use crate::models::sha256_bytes;
 use crate::synthesis::types::SynthesisItemDraft;
+
+pub fn semantic_document_hash(document: &SemanticDocument) -> String {
+    let mut serialized = String::new();
+    for value in [
+        &document.title,
+        &document.manual_notes,
+        &document.transcript_body,
+        &document.synthesis_body,
+        &document.slide_ocr_body,
+        &document.speaker_names,
+    ] {
+        serialized.push_str(&value.len().to_string());
+        serialized.push(':');
+        serialized.push_str(value);
+        serialized.push('\n');
+    }
+    sha256_bytes(serialized.as_bytes())
+}
 
 pub const DEFAULT_TITLE: &str = "Untitled memo";
 pub const STATUS_RECORDING: &str = "recording";
@@ -1738,6 +1757,21 @@ impl Database {
     ) -> AppResult<()> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.pool.begin().await?;
+        let current = sqlx::query_as::<_, SemanticDocument>(
+            r#"
+            SELECT meeting_id, title, manual_notes, transcript_body, synthesis_body, slide_ocr_body, speaker_names
+            FROM meeting_search_documents
+            WHERE meeting_id = ?1
+            "#,
+        )
+        .bind(meeting_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let current_hash = current.as_ref().map(semantic_document_hash);
+        if current_hash.as_deref() != Some(document_hash) {
+            tx.rollback().await?;
+            return Ok(());
+        }
         sqlx::query("DELETE FROM meeting_embedding_chunks WHERE meeting_id = ?1 AND model_id = ?2")
             .bind(meeting_id)
             .bind(model_id)
@@ -2137,10 +2171,11 @@ mod tests {
         assert!(document.manual_notes.contains("migration risk"));
         assert!(document.transcript_body.contains("PostgreSQL migration"));
 
+        let original_hash = semantic_document_hash(document);
         db.replace_embedding_chunks(
             &meeting.id,
             "multilingual-e5-small",
-            "hash-one",
+            &original_hash,
             &[
                 NewEmbeddingChunk {
                     chunk_index: 0,
@@ -2166,12 +2201,35 @@ mod tests {
                 .await
                 .unwrap()
                 .get(&meeting.id),
-            Some(&"hash-one".to_string())
+            Some(&original_hash)
         );
 
         db.save_note_blocks(&meeting.id, "updated", vec![note(1, "updated")])
             .await
             .unwrap();
+        assert!(db
+            .embedding_chunks("multilingual-e5-small")
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(db
+            .embedding_document_hashes("multilingual-e5-small")
+            .await
+            .unwrap()
+            .is_empty());
+
+        db.replace_embedding_chunks(
+            &meeting.id,
+            "multilingual-e5-small",
+            &original_hash,
+            &[NewEmbeddingChunk {
+                chunk_index: 0,
+                content: "stale chunk",
+                embedding: &[1.0],
+            }],
+        )
+        .await
+        .unwrap();
         assert!(db
             .embedding_chunks("multilingual-e5-small")
             .await

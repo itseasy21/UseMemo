@@ -6,9 +6,10 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::error::{AppError, AppResult};
 use crate::model_registry::{catalog, ModelArtifact, ModelRole};
-use crate::models::sha256_bytes;
 use crate::state::AppState;
-use crate::storage::{Folder, NewEmbeddingChunk, SearchFilters, SearchHit, SemanticDocument};
+use crate::storage::{
+    semantic_document_hash, Folder, NewEmbeddingChunk, SearchFilters, SearchHit, SemanticDocument,
+};
 use crate::synthesis::sidecar::discover_worker;
 
 const EMBEDDING_CHUNK_CHARS: usize = 800;
@@ -45,18 +46,7 @@ fn normalize_embedding(mut vector: Vec<f32>) -> Vec<f32> {
 }
 
 fn document_hash(document: &SemanticDocument) -> String {
-    sha256_bytes(
-        format!(
-            "{}\n{}\n{}\n{}\n{}\n{}",
-            document.title,
-            document.manual_notes,
-            document.transcript_body,
-            document.synthesis_body,
-            document.slide_ocr_body,
-            document.speaker_names
-        )
-        .as_bytes(),
-    )
+    semantic_document_hash(document)
 }
 
 fn push_section_chunks(output: &mut Vec<String>, title: &str, section: &str, body: &str) {
@@ -173,6 +163,14 @@ pub(crate) async fn spawn_embedding_worker(
     Ok(client)
 }
 
+async fn embedding_index_stale(state: &AppState, artifact: &ModelArtifact) -> AppResult<bool> {
+    let documents = state.db.semantic_documents().await?;
+    let existing = state.db.embedding_document_hashes(&artifact.id).await?;
+    Ok(documents.into_iter().any(|document| {
+        existing.get(&document.meeting_id) != Some(&semantic_document_hash(&document))
+    }))
+}
+
 pub(crate) fn spawn_embedding_index_backfill(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -180,6 +178,14 @@ pub(crate) fn spawn_embedding_index_backfill(app: &AppHandle) {
         let Some(artifact) = embedding_artifact(&state) else {
             return;
         };
+        match embedding_index_stale(&state, &artifact).await {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(error) => {
+                tracing::warn!(error = %error, "semantic search index freshness check failed");
+                return;
+            }
+        }
         let mut guard = state.embedding_worker.lock().await;
         if guard
             .as_ref()
