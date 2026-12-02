@@ -29,6 +29,7 @@ test("Linux release jobs install PipeWire headers", () => {
   for (const workflow of [".github/workflows/release.yml", ".github/workflows/package.yml"]) {
     const contents = fs.readFileSync(workflow, "utf8").replace(/\r\n/g, "\n");
     assert.match(contents, /libpipewire-0\.3-dev/);
+    assert.match(contents, /libpulse-dev/);
   }
 });
 
