@@ -270,6 +270,17 @@ pub async fn cancel_model_download(
 pub async fn delete_model(state: State<'_, AppState>, artifact_id: String) -> AppResult<u64> {
     let artifact = find_artifact(&state, &artifact_id)?;
     let _ = state.models.cancel(&artifact_id).await;
+    if artifact.role == ModelRole::SearchEmbedding {
+        let mut worker = state.embedding_worker.lock().await;
+        if worker
+            .as_ref()
+            .is_some_and(|(model_id, _)| model_id == &artifact.id)
+        {
+            if let Some((_, client)) = worker.take() {
+                let _ = client.shutdown().await;
+            }
+        }
+    }
     let mut removed = 0u64;
     for file in &artifact.files {
         let path = artifact.local_path(&state.paths.models_dir, &file.filename);
@@ -303,18 +314,9 @@ pub async fn delete_model(state: State<'_, AppState>, artifact_id: String) -> Ap
                 "refreshed synthesis engine after deleting model"
             );
         }
-        ModelRole::SearchEmbedding => {
-            let mut worker = state.embedding_worker.lock().await;
-            if worker
-                .as_ref()
-                .is_some_and(|(model_id, _)| model_id == &artifact.id)
-            {
-                if let Some((_, client)) = worker.take() {
-                    let _ = client.shutdown().await;
-                }
-            }
-        }
-        ModelRole::DiarizationSegmentation | ModelRole::SpeakerEmbedding => {}
+        ModelRole::SearchEmbedding
+        | ModelRole::DiarizationSegmentation
+        | ModelRole::SpeakerEmbedding => {}
     }
 
     Ok(removed)
