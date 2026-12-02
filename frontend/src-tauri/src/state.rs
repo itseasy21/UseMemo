@@ -121,12 +121,12 @@ impl AppState {
         let paths = brand.paths()?;
         paths.ensure()?;
         init_logging(&paths.cache_dir);
-        let restored_media_prefix =
-            crate::commands::backup::apply_pending_restore(&paths, &brand.manifest().brand_id)?;
+        crate::commands::backup::apply_pending_restore(&paths, &brand.manifest().brand_id)?;
         let db = Database::connect(&paths.db_path).await?;
-        if let Some(old_media_dir) = restored_media_prefix {
+        if let Some(old_media_dir) = crate::commands::backup::restored_media_rewrite(&paths)? {
             db.rewrite_media_paths(&old_media_dir, &paths.media_dir)
                 .await?;
+            crate::commands::backup::clear_restored_media_rewrite(&paths);
         }
         let recovered_sessions = match db.recover_interrupted_meetings(&paths).await {
             Ok(count) => {

@@ -17,6 +17,7 @@ use crate::state::AppState;
 const BACKUP_FORMAT_VERSION: u32 = 1;
 const MIN_PASSPHRASE_CHARS: usize = 12;
 const PENDING_RESTORE_DIR: &str = "pending-restore";
+const RESTORED_MEDIA_MARKER: &str = ".restored-media-dir";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -398,9 +399,29 @@ pub fn apply_pending_restore(
     } else {
         fs::create_dir_all(&paths.media_dir)?;
     }
+    fs::write(
+        paths.data_dir.join(RESTORED_MEDIA_MARKER),
+        manifest.media_dir.as_bytes(),
+    )?;
     fs::remove_dir_all(&pending)?;
     tracing::warn!(backup = %previous.display(), "restored encrypted vault backup");
     Ok(Some(manifest.media_dir))
+}
+
+pub fn restored_media_rewrite(paths: &BrandPaths) -> AppResult<Option<String>> {
+    let marker = paths.data_dir.join(RESTORED_MEDIA_MARKER);
+    if !marker.is_file() {
+        return Ok(None);
+    }
+    let value = fs::read_to_string(marker)?;
+    if value.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(value))
+}
+
+pub fn clear_restored_media_rewrite(paths: &BrandPaths) {
+    let _ = fs::remove_file(paths.data_dir.join(RESTORED_MEDIA_MARKER));
 }
 
 #[tauri::command]
@@ -423,6 +444,23 @@ mod tests {
             cache_dir: root.join("cache"),
             data_dir,
         }
+    }
+
+    #[test]
+    fn windows_media_paths_are_rewritten_with_host_separators() {
+        let rewritten = crate::storage::remap_media_path(
+            "C:\\Users\\Ada\\UseMemo\\media\\nested\\audio.wav",
+            "C:\\Users\\Ada\\UseMemo\\media",
+            Path::new("/home/ada/usememo/media"),
+        )
+        .unwrap();
+        assert_eq!(rewritten, "/home/ada/usememo/media/nested/audio.wav");
+        assert!(crate::storage::remap_media_path(
+            "C:\\Users\\Ada\\UseMemo\\media2\\audio.wav",
+            "C:\\Users\\Ada\\UseMemo\\media",
+            Path::new("/home/ada/usememo/media"),
+        )
+        .is_none());
     }
 
     #[test]
@@ -519,6 +557,10 @@ mod tests {
         .unwrap();
 
         assert!(apply_pending_restore(&paths, "usememo").unwrap().is_some());
+        assert_eq!(
+            restored_media_rewrite(&paths).unwrap(),
+            Some(paths.media_dir.to_string_lossy().into_owned())
+        );
         assert_eq!(fs::read(&paths.db_path).unwrap(), b"SQLite format 3\0new");
         assert_eq!(fs::read(paths.media_dir.join("new.png")).unwrap(), b"new");
         assert!(!pending.exists());
