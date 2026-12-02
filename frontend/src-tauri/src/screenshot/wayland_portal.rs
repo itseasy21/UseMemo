@@ -205,20 +205,27 @@ impl WaylandPortalCapture {
         self.ensure_session()?;
         let deadline = Instant::now() + FRAME_WAIT_TIMEOUT;
         loop {
+            if Instant::now() >= deadline {
+                return Err(AppError::Capture(
+                    "the selected meeting window did not produce a frame before the timeout".into(),
+                ));
+            }
             {
                 let guard = self
                     .session
                     .lock()
                     .map_err(|_| AppError::Capture("Wayland capture session lock failed".into()))?;
-                if let Some(session) = guard.as_ref() {
-                    match session.latest_frame() {
-                        Ok(frame) => return Ok(frame),
-                        Err(error) if Instant::now() < deadline => {
-                            if !error.to_string().contains("has not produced a frame yet") {
-                                return Err(error);
-                            }
+                let Some(session) = guard.as_ref() else {
+                    return Err(AppError::Capture(
+                        "Wayland window capture was released before a frame arrived".into(),
+                    ));
+                };
+                match session.latest_frame() {
+                    Ok(frame) => return Ok(frame),
+                    Err(error) => {
+                        if !error.to_string().contains("has not produced a frame yet") {
+                            return Err(error);
                         }
-                        Err(error) => return Err(error),
                     }
                 }
             }
