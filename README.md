@@ -31,6 +31,7 @@ Every release includes checksums so you can verify the installer before opening 
 - **Transcribes locally**: choose fast English Parakeet transcription or Whisper for broader language support.
 - **Separates speakers**: microphone audio is labeled `You`; remote/system audio is labeled `Them` or separated into speakers when voices are acoustically distinct.
 - **Creates useful meeting artifacts**: concise summaries, decisions, action items, notes, and searchable transcripts.
+- **Finds meetings by meaning**: optional local embedding models add semantic search while exact keyword search stays available.
 - **Answers questions in context**: the assistant uses the meeting transcript and your recent conversation instead of returning isolated summary bullets.
 - **Exports what you need**: copy or download the transcript and summary as Markdown or text, and export the original audio.
 - **Keeps everything in a local vault**: meetings, transcripts, notes, screenshots, models, and search stay on your machine.
@@ -44,7 +45,7 @@ The only intentional internet use is downloading the open model weights you expl
 ## Get started in four steps
 
 1. **Install UseMemo** for your operating system.
-2. Open **AI models** and install one voice-recognition model and one assistant model.
+2. Open **AI models** and install one voice-recognition model and one assistant model. Add a semantic search model if you want meaning-based vault search.
 3. Start a recording and grant microphone, screen, or system-audio permissions when your OS asks.
 4. Stop the recording to generate the transcript, summary, follow-ups, and exportable meeting notes.
 
