@@ -177,6 +177,31 @@ pub async fn verify_model(
             ));
         }
     }
+    if valid && artifact.role == ModelRole::SlideOcr {
+        let artifact = artifact.clone();
+        let models_dir = state.paths.models_dir.clone();
+        tokio::task::spawn_blocking(move || -> AppResult<()> {
+            let engine = crate::screenshot::ocr::default_ocr_engine(Some(artifact), models_dir);
+            let image =
+                image::load_from_memory(include_bytes!("../../ocr-smoke-test.png"))?.to_rgba8();
+            let text = engine.recognize_rgba(image.width(), image.height(), image.as_raw())?;
+            if !text.to_lowercase().contains("budget approved") {
+                return Err(AppError::Invalid(format!(
+                    "slide OCR model loaded but verification text was not recognized (got: {})",
+                    if text.trim().is_empty() {
+                        "no text"
+                    } else {
+                        text.trim()
+                    }
+                )));
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|error| {
+            AppError::Invalid(format!("slide OCR verification task failed: {error}"))
+        })??;
+    }
     let mut removed_bytes = 0u64;
     if !valid {
         for file in &artifact.files {
