@@ -287,6 +287,7 @@ pub enum ModelRole {
     FallbackAsr,
     DiarizationSegmentation,
     SpeakerEmbedding,
+    SlideOcr,
     Slm,
     ProSlm,
 }
@@ -441,6 +442,22 @@ pub fn qwen3_4b_gguf() -> ModelFile {
     }
 }
 
+pub fn ocrs_text_detection() -> ModelFile {
+    ModelFile {
+        filename: "text-detection.rten".into(),
+        size_bytes: 2_510_284,
+        sha256: "f15cfb56bd02c4bf478a20343986504a1f01e1665c2b3a0ad66340f054b1b5ca".into(),
+    }
+}
+
+pub fn ocrs_text_recognition() -> ModelFile {
+    ModelFile {
+        filename: "text-recognition.rten".into(),
+        size_bytes: 9_716_568,
+        sha256: "e484866d4cce403175bd8d00b128feb08ab42e208de30e42cd9889d8f1735a6e".into(),
+    }
+}
+
 fn slm_file_for_repo(repo: &str, default_pro: bool) -> ModelFile {
     match repo {
         "bartowski/google_gemma-3-4b-it-GGUF" => gemma3_4b_gguf(),
@@ -530,6 +547,18 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
             min_ram_gb: 4,
             recommended: false,
             accelerator: "transcribe.cpp · CPU/GPU".into(),
+        },
+        ModelArtifact {
+            id: "ocrs-text".into(),
+            role: ModelRole::SlideOcr,
+            repo: "Pieces/ocrs-mirror".into(),
+            files: vec![ocrs_text_detection(), ocrs_text_recognition()],
+            description:
+                "Compact local OCR models that extract text from captured meeting slides and shared screens on Linux"
+                    .into(),
+            min_ram_gb: 2,
+            recommended: cfg!(target_os = "linux"),
+            accelerator: "ocrs · CPU SIMD".into(),
         },
         ModelArtifact {
             id: "qwen3.5-4b".into(),

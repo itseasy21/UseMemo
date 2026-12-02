@@ -194,7 +194,13 @@ export type SearchHitRecord = {
 };
 
 export type ModelRoleId =
-  "asr" | "fallback_asr" | "diarization_segmentation" | "speaker_embedding" | "slm" | "pro_slm";
+  | "asr"
+  | "fallback_asr"
+  | "diarization_segmentation"
+  | "speaker_embedding"
+  | "slide_ocr"
+  | "slm"
+  | "pro_slm";
 
 export type ModelFileRecord = {
   filename: string;

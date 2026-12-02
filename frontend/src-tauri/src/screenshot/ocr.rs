@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use crate::error::{AppError, AppResult};
+use crate::model_registry::ModelArtifact;
 use crate::screenshot::CapturedFrame;
 
 pub trait OcrEngine: Send + Sync {
@@ -150,6 +151,101 @@ Write-Output $result.Text
     }
 }
 
+#[cfg(target_os = "linux")]
+mod linux_ocrs {
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    use super::*;
+
+    pub struct LinuxOcrs {
+        artifact: Option<ModelArtifact>,
+        models_dir: PathBuf,
+        engine: Mutex<Option<ocrs::OcrEngine>>,
+    }
+
+    impl LinuxOcrs {
+        pub fn new(artifact: Option<ModelArtifact>, models_dir: PathBuf) -> Self {
+            Self {
+                artifact,
+                models_dir,
+                engine: Mutex::new(None),
+            }
+        }
+
+        fn build_engine(&self) -> AppResult<ocrs::OcrEngine> {
+            let artifact = self.artifact.as_ref().ok_or_else(|| {
+                AppError::Capture("slide OCR model is not configured".into())
+            })?;
+            if !artifact.is_installed(&self.models_dir) {
+                return Err(AppError::Capture(
+                    "slide OCR model is not installed; install Ocrs Text in AI Models".into(),
+                ));
+            }
+            let detection = artifact
+                .files
+                .iter()
+                .find(|file| file.filename.contains("detection"))
+                .ok_or_else(|| AppError::Capture("slide OCR detection model missing".into()))?;
+            let recognition = artifact
+                .files
+                .iter()
+                .find(|file| file.filename.contains("rec"))
+                .ok_or_else(|| AppError::Capture("slide OCR recognition model missing".into()))?;
+            let detection_model = rten::Model::load_file(
+                artifact.local_path(&self.models_dir, &detection.filename),
+            )
+            .map_err(|error| AppError::Capture(format!("slide OCR detection model failed to load: {error}")))?;
+            let recognition_model = rten::Model::load_file(
+                artifact.local_path(&self.models_dir, &recognition.filename),
+            )
+            .map_err(|error| AppError::Capture(format!("slide OCR recognition model failed to load: {error}")))?;
+            ocrs::OcrEngine::new(ocrs::OcrEngineParams {
+                detection_model: Some(detection_model),
+                recognition_model: Some(recognition_model),
+                ..Default::default()
+            })
+            .map_err(|error| AppError::Capture(format!("slide OCR engine failed to initialize: {error}")))
+        }
+    }
+
+    impl OcrEngine for LinuxOcrs {
+        fn engine_id(&self) -> &str {
+            "ocrs-linux"
+        }
+
+        fn recognize_rgba(&self, width: u32, height: u32, rgba: &[u8]) -> AppResult<String> {
+            if rgba.len() != width as usize * height as usize * 4 {
+                return Err(AppError::Capture("invalid RGBA buffer size for slide OCR".into()));
+            }
+            let mut guard = self
+                .engine
+                .lock()
+                .map_err(|_| AppError::Capture("slide OCR engine lock is poisoned".into()))?;
+            if guard.is_none() {
+                *guard = Some(self.build_engine()?);
+            }
+            let engine = guard
+                .as_ref()
+                .ok_or_else(|| AppError::Capture("slide OCR engine unavailable".into()))?;
+
+            let mut rgb = Vec::with_capacity(width as usize * height as usize * 3);
+            for pixel in rgba.as_chunks::<4>().0 {
+                rgb.extend_from_slice(&pixel[..3]);
+            }
+            let source = ocrs::ImageSource::from_bytes(&rgb, (width, height))
+                .map_err(|error| AppError::Capture(format!("invalid slide OCR image: {error}")))?;
+            let input = engine
+                .prepare_input(source)
+                .map_err(|error| AppError::Capture(format!("slide OCR preprocessing failed: {error}")))?;
+            engine
+                .get_text(&input)
+                .map(|text| text.trim().to_string())
+                .map_err(|error| AppError::Capture(format!("slide OCR recognition failed: {error}")))
+        }
+    }
+}
+
 pub struct SyntheticOcr;
 
 impl OcrEngine for SyntheticOcr {
@@ -176,7 +272,10 @@ impl OcrEngine for UnavailableOcr {
     }
 }
 
-pub fn default_ocr_engine() -> Box<dyn OcrEngine> {
+pub fn default_ocr_engine(
+    slide_ocr_artifact: Option<ModelArtifact>,
+    models_dir: std::path::PathBuf,
+) -> Box<dyn OcrEngine> {
     if std::env::var("MEMO_SYNTHETIC_OCR").as_deref() == Ok("1") {
         return Box::new(SyntheticOcr);
     }
@@ -188,8 +287,13 @@ pub fn default_ocr_engine() -> Box<dyn OcrEngine> {
     {
         Box::new(windows_ocr::WindowsMediaOcr)
     }
-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
+    #[cfg(target_os = "linux")]
     {
+        Box::new(linux_ocrs::LinuxOcrs::new(slide_ocr_artifact, models_dir))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows", target_os = "linux")))]
+    {
+        let _ = (slide_ocr_artifact, models_dir);
         Box::new(UnavailableOcr)
     }
 }
@@ -201,12 +305,17 @@ mod tests {
     #[test]
     fn default_ocr_engine_processes_blank_frame_cleanly() {
         std::env::set_var("MEMO_OCR_FAST", "1");
-        let engine = default_ocr_engine();
+        let engine = default_ocr_engine(None, std::path::PathBuf::new());
         if engine.engine_id() == "unavailable" {
             return;
         }
         let blank = vec![255u8; 128 * 64 * 4];
-        let text = engine.recognize_rgba(128, 64, &blank).unwrap();
-        assert!(text.is_empty() || text.contains("Synthetic"));
+        match engine.recognize_rgba(128, 64, &blank) {
+            Ok(text) => assert!(text.is_empty() || text.contains("Synthetic")),
+            Err(error)
+                if error.to_string().contains("not configured")
+                    || error.to_string().contains("not installed") => {}
+            Err(error) => panic!("blank OCR frame failed: {error}"),
+        }
     }
 }

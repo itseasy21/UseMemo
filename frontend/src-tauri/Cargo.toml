@@ -61,6 +61,8 @@ xcap = "0.4.1"
 libpulse-sys = { version = "1.23", optional = true }
 transcribe-cpp = { version = "0.5.2", optional = true, features = ["vulkan"] }
 xcap = "0.4.1"
+ocrs = { version = "0.14.0", default-features = false, features = ["rten"] }
+rten = "0.28"
 
 [dev-dependencies]
 memo-audio-capture = { path = "../../crates/memo-audio-capture" }
