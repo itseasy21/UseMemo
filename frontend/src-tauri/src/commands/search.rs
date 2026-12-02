@@ -133,7 +133,7 @@ fn query_text(model_id: &str, query: &str) -> String {
     }
 }
 
-async fn spawn_embedding_worker(
+pub(crate) async fn spawn_embedding_worker(
     state: &AppState,
     artifact: &ModelArtifact,
 ) -> AppResult<WorkerClient> {

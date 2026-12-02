@@ -154,6 +154,29 @@ pub async fn verify_model(
     let valid = files
         .iter()
         .all(|file| file.status == ModelFileVerificationStatus::Valid);
+    if valid && artifact.role == ModelRole::SearchEmbedding {
+        let mut client = super::search::spawn_embedding_worker(&state, &artifact)
+            .await
+            .map_err(|error| {
+                AppError::Invalid(format!(
+                    "semantic search model passed checksum verification but could not be loaded: {error}"
+                ))
+            })?;
+        let embeddings = client
+            .embed(vec!["passage: local model verification".into()])
+            .await
+            .map_err(|error| {
+                AppError::Invalid(format!(
+                    "semantic search model loaded but inference verification failed: {error}"
+                ))
+            })?;
+        let _ = client.shutdown().await;
+        if embeddings.first().is_none_or(|vector| vector.is_empty()) {
+            return Err(AppError::Invalid(
+                "semantic search model verification returned no embedding".into(),
+            ));
+        }
+    }
     let mut removed_bytes = 0u64;
     if !valid {
         for file in &artifact.files {
