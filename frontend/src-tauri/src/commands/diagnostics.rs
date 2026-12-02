@@ -106,15 +106,35 @@ pub async fn run_system_check(state: State<'_, AppState>) -> AppResult<Vec<Syste
     let mut checks = Vec::new();
 
     match state.db.vault_counts().await {
-        Ok(counts) => checks.push(check(
-            "vault-database",
-            "Vault database",
-            "pass",
-            format!(
-                "Database responds; {} meetings and {} transcript segments are indexed.",
-                counts.meetings, counts.transcript_segments
-            ),
-        )),
+        Ok(counts) => {
+            let integrity = state.db.quick_check().await;
+            let (status, integrity_detail) = match integrity {
+                Ok(rows) if rows.iter().all(|row| row == "ok") => (
+                    "pass",
+                    " SQLite structural integrity check passed.".to_string(),
+                ),
+                Ok(rows) => (
+                    "fail",
+                    format!(
+                        " SQLite structural integrity check reported {} issue(s).",
+                        rows.len()
+                    ),
+                ),
+                Err(error) => (
+                    "fail",
+                    format!(" SQLite structural integrity check failed: {error}"),
+                ),
+            };
+            checks.push(check(
+                "vault-database",
+                "Vault database",
+                status,
+                format!(
+                    "Database responds; {} meetings and {} transcript segments are indexed.{}",
+                    counts.meetings, counts.transcript_segments, integrity_detail
+                ),
+            ));
+        }
         Err(error) => checks.push(check(
             "vault-database",
             "Vault database",
