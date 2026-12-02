@@ -55,10 +55,12 @@ screencapturekit = { version = "10.0.3", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 wasapi = { version = "0.27", optional = true }
+xcap = "0.4.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libpulse-sys = { version = "1.23", optional = true }
 transcribe-cpp = { version = "0.5.2", optional = true, features = ["vulkan"] }
+xcap = "0.4.1"
 
 [dev-dependencies]
 memo-audio-capture = { path = "../../crates/memo-audio-capture" }

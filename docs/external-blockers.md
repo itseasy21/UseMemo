@@ -147,11 +147,17 @@ Bluetooth, interruption, and background checks on physical Android hardware; fix
 
 ## Cross-platform screenshot capture
 
-**Partial.** macOS uses `/usr/sbin/screencapture` and inherits the Screen Recording
-permission. Windows and Linux return a typed "not implemented" error. Tests and the demo
-harness use the synthetic backend via `MEMO_SYNTHETIC_CAPTURE=1`.
+**Partial.** macOS uses the native capture bridge, while Windows and Linux use the
+cross-platform window/display backend. Automatic capture is privacy-first: it resolves a
+recognized meeting window and captures only that window, never the whole display. Users
+can still explicitly choose a window or an entire display.
 
-**Unblock:** add Windows Graphics Capture and a Linux PipeWire/portal backend behind the
+Linux X11 and XWayland windows can be enumerated and captured directly. Native Wayland
+window enumeration is platform-restricted, so automatic window capture may be unavailable
+there even though explicit display capture can use the portal. Tests and the demo harness
+use the synthetic backend via `MEMO_SYNTHETIC_CAPTURE=1`.
+
+**Unblock:** add a persistent Linux Wayland portal/PipeWire capture session behind the
 same `ScreenCapture` trait, with the existing dHash/dedup path unchanged.
 
 ## Slide OCR

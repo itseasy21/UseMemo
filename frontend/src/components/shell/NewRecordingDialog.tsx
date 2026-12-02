@@ -996,10 +996,10 @@ export function NewRecordingDialog() {
                       </span>
                       <div>
                         <p className="text-[13px] font-medium text-text-primary">
-                          Smart Slide &amp; Screen Capture
+                          Meeting window capture
                         </p>
                         <p className="text-[11.5px] text-text-muted">
-                          Automatically captures shared slides and processes text on-device
+                          Captures only the detected meeting window and processes text on-device
                         </p>
                       </div>
                     </div>
@@ -1042,10 +1042,12 @@ export function NewRecordingDialog() {
                           onChange={(e) => setSelectedTargetKey(e.target.value)}
                           className="glass-input h-7 max-w-[240px] px-2.5 text-[11.5px] text-text-primary outline-none focus:border-accent-primary/50"
                         >
-                          <option value="auto">Main screen (excludes HUD)</option>
+                          <option value="auto">Meeting window only (auto)</option>
                           {targets.visualTargets.map((t) => (
                             <option key={`${t.kind}:${t.id}`} value={`${t.kind}:${t.id}`}>
-                              {t.kind === "window" ? `Window: ${t.title}` : t.title}
+                              {t.kind === "window"
+                                ? `Window: ${t.title}`
+                                : `Entire display: ${t.title}`}
                             </option>
                           ))}
                         </select>
