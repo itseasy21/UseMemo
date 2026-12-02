@@ -85,6 +85,116 @@ pub trait ScreenCapture: Send + Sync {
     }
 }
 
+fn normalized(value: &str) -> String {
+    value.to_ascii_lowercase()
+}
+
+fn is_self_target(target: &VisualCaptureTarget) -> bool {
+    let app = normalized(&target.app_name);
+    let title = normalized(&target.title);
+    app.contains("usememo")
+        || app.contains("use-memo")
+        || app.contains("use memo")
+        || matches!(title.trim(), "usememo" | "use-memo" | "use memo")
+}
+
+fn is_browser_app(app_name: &str) -> bool {
+    let app = normalized(app_name);
+    [
+        "chrome", "chromium", "edge", "firefox", "brave", "arc", "safari", "opera", "vivaldi",
+    ]
+    .iter()
+    .any(|browser| app.contains(browser))
+}
+
+fn meeting_window_score(target: &VisualCaptureTarget) -> u32 {
+    if target.kind != "window" || is_self_target(target) {
+        return 0;
+    }
+    let app = normalized(&target.app_name);
+    let title = normalized(&target.title);
+    let specific_title = [
+        "google meet",
+        "meet.google",
+        "microsoft teams",
+        "teams meeting",
+        "zoom meeting",
+        "zoom.us",
+        "whatsapp call",
+        "whatsapp web",
+        "slack huddle",
+        "discord call",
+        "cisco webex",
+        "webex meeting",
+        "gotomeeting",
+        "bluejeans",
+        "facetime",
+    ]
+    .iter()
+    .any(|needle| title.contains(needle));
+    let owner_prefixed_meet = format!("{} - meet - ", app.trim());
+    let meet_prefixed = title.starts_with("meet - ") || title.starts_with(&owner_prefixed_meet);
+    if specific_title || meet_prefixed {
+        return 100;
+    }
+    if is_browser_app(&app) {
+        let exact_meeting_title = matches!(
+            title.trim(),
+            "meet" | "microsoft teams" | "teams" | "zoom" | "whatsapp" | "slack" | "discord"
+        );
+        return if exact_meeting_title { 70 } else { 0 };
+    }
+    let native_app = [
+        "microsoft teams",
+        "teams",
+        "zoom",
+        "webex",
+        "gotomeeting",
+        "bluejeans",
+        "facetime",
+        "skype",
+    ]
+    .iter()
+    .any(|needle| app.contains(needle));
+    if native_app {
+        80
+    } else {
+        0
+    }
+}
+
+fn choose_automatic_meeting_window(targets: &[VisualCaptureTarget]) -> Option<u32> {
+    targets
+        .iter()
+        .filter_map(|target| {
+            let score = meeting_window_score(target);
+            (score > 0).then(|| {
+                (
+                    score,
+                    u64::from(target.width) * u64::from(target.height),
+                    target.id,
+                )
+            })
+        })
+        .max_by_key(|(score, area, _)| (*score, *area))
+        .map(|(_, _, id)| id)
+}
+
+fn automatic_target(targets: &[VisualCaptureTarget]) -> AppResult<CaptureTarget> {
+    choose_automatic_meeting_window(targets)
+        .map(|id| CaptureTarget::Window { id })
+        .ok_or_else(|| {
+            AppError::Capture(
+                "could not confidently identify the meeting window, so no screenshot was captured; choose the meeting window explicitly before recording".into(),
+            )
+        })
+}
+
+fn filter_capture_targets(mut targets: Vec<VisualCaptureTarget>) -> Vec<VisualCaptureTarget> {
+    targets.retain(|target| !is_self_target(target));
+    targets
+}
+
 /// Native platform screen/window capture.
 #[derive(Debug, Default)]
 pub struct SystemScreenCapture {
@@ -101,7 +211,11 @@ impl SystemScreenCapture {
 
 impl ScreenCapture for SystemScreenCapture {
     fn is_supported(&self) -> bool {
-        cfg!(target_os = "macos")
+        cfg!(any(
+            target_os = "macos",
+            target_os = "linux",
+            target_os = "windows"
+        ))
     }
 
     fn capture(&self) -> AppResult<CapturedFrame> {
@@ -110,13 +224,22 @@ impl ScreenCapture for SystemScreenCapture {
             .read()
             .map(|guard| *guard)
             .unwrap_or(CaptureTarget::Auto);
+        let effective = if matches!(current, CaptureTarget::Auto) {
+            automatic_target(&self.list_targets()?)?
+        } else {
+            current
+        };
         #[cfg(target_os = "macos")]
         {
-            macos_ffi::capture_target(current)
+            macos_ffi::capture_target(effective)
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         {
-            let _ = current;
+            xcap_backend::capture_target(effective)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+        {
+            let _ = effective;
             Err(AppError::Capture(
                 "system screenshot backend is not implemented on this platform".into(),
             ))
@@ -139,9 +262,13 @@ impl ScreenCapture for SystemScreenCapture {
     fn list_targets(&self) -> AppResult<Vec<VisualCaptureTarget>> {
         #[cfg(target_os = "macos")]
         {
-            macos_ffi::list_targets()
+            macos_ffi::list_targets().map(filter_capture_targets)
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        {
+            xcap_backend::list_targets().map(filter_capture_targets)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
         {
             Ok(Vec::new())
         }
@@ -243,10 +370,8 @@ mod macos_ffi {
             if !out_rgba.is_null() {
                 unsafe { memo_macos_free_buffer(out_rgba) };
             }
-            // If a pinned window was closed mid-meeting, fall back gracefully to Auto once.
-            if !matches!(target, CaptureTarget::Auto) {
-                return capture_target(CaptureTarget::Auto);
-            }
+            // Never recover by widening the capture to the whole screen. A
+            // missing or closed window must produce no screenshot instead.
             return Err(AppError::Capture(err_str.unwrap_or_else(|| {
                 "screen capture failed; grant Screen Recording permission in System Settings".into()
             })));
@@ -256,6 +381,148 @@ mod macos_ffi {
         let rgba = unsafe { std::slice::from_raw_parts(out_rgba, len).to_vec() };
         unsafe { memo_macos_free_buffer(out_rgba) };
         CapturedFrame::new(out_width, out_height, rgba)
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod xcap_backend {
+    use xcap::{Monitor, Window};
+
+    use super::*;
+
+    fn capture_error(error: impl std::fmt::Display) -> AppError {
+        AppError::Capture(format!("screen capture failed: {error}"))
+    }
+
+    fn frame_from_image(image: xcap::image::RgbaImage) -> AppResult<CapturedFrame> {
+        let (width, height) = image.dimensions();
+        if width == 0 || height == 0 {
+            return Err(AppError::Capture(
+                "captured frame has zero dimensions".into(),
+            ));
+        }
+        let frame = if width > MAX_SCREENSHOT_WIDTH {
+            let scaled_height = ((u64::from(height) * u64::from(MAX_SCREENSHOT_WIDTH))
+                / u64::from(width))
+            .max(1) as u32;
+            xcap::image::imageops::resize(
+                &image,
+                MAX_SCREENSHOT_WIDTH,
+                scaled_height,
+                xcap::image::imageops::FilterType::Triangle,
+            )
+        } else {
+            image
+        };
+        let (width, height) = frame.dimensions();
+        CapturedFrame::new(width, height, frame.as_raw().to_vec())
+    }
+
+    pub fn list_targets() -> AppResult<Vec<VisualCaptureTarget>> {
+        let mut targets = Vec::new();
+        match Monitor::all() {
+            Ok(monitors) => {
+                for monitor in monitors {
+                    let Ok(id) = monitor.id() else { continue };
+                    let width = monitor.width().unwrap_or(0);
+                    let height = monitor.height().unwrap_or(0);
+                    if width == 0 || height == 0 {
+                        continue;
+                    }
+                    let title = {
+                        let name = monitor.name().unwrap_or_default();
+                        if name.trim().is_empty() {
+                            format!("Display {id}")
+                        } else {
+                            name
+                        }
+                    };
+                    targets.push(VisualCaptureTarget {
+                        kind: "display".into(),
+                        id,
+                        title,
+                        app_name: "Display".into(),
+                        width,
+                        height,
+                    });
+                }
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "could not enumerate display capture targets");
+            }
+        }
+
+        match Window::all() {
+            Ok(windows) => {
+                for window in windows {
+                    let Ok(id) = window.id() else { continue };
+                    if window.is_minimized().unwrap_or(false) {
+                        continue;
+                    }
+                    let width = window.width().unwrap_or(0);
+                    let height = window.height().unwrap_or(0);
+                    if width == 0 || height == 0 {
+                        continue;
+                    }
+                    let app_name = window.app_name().unwrap_or_default();
+                    let title = window.title().unwrap_or_default();
+                    if title.trim().is_empty() && app_name.trim().is_empty() {
+                        continue;
+                    }
+                    targets.push(VisualCaptureTarget {
+                        kind: "window".into(),
+                        id,
+                        title: if title.trim().is_empty() {
+                            app_name.clone()
+                        } else {
+                            title
+                        },
+                        app_name,
+                        width,
+                        height,
+                    });
+                }
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "could not enumerate window capture targets");
+            }
+        }
+
+        if targets.is_empty() {
+            Err(AppError::Capture(
+                "could not enumerate any screen or window capture targets".into(),
+            ))
+        } else {
+            Ok(targets)
+        }
+    }
+
+    pub fn capture_target(target: CaptureTarget) -> AppResult<CapturedFrame> {
+        match target {
+            CaptureTarget::Auto => Err(AppError::Capture(
+                "automatic capture must resolve to a meeting window before capture".into(),
+            )),
+            CaptureTarget::Display { id } => {
+                let monitor = Monitor::all()
+                    .map_err(capture_error)?
+                    .into_iter()
+                    .find(|monitor| monitor.id().ok() == Some(id))
+                    .ok_or_else(|| {
+                        AppError::Capture("selected display is no longer available".into())
+                    })?;
+                frame_from_image(monitor.capture_image().map_err(capture_error)?)
+            }
+            CaptureTarget::Window { id } => {
+                let window = Window::all()
+                    .map_err(capture_error)?
+                    .into_iter()
+                    .find(|window| window.id().ok() == Some(id))
+                    .ok_or_else(|| {
+                        AppError::Capture("selected meeting window is no longer available".into())
+                    })?;
+                frame_from_image(window.capture_image().map_err(capture_error)?)
+            }
+        }
     }
 }
 
@@ -370,6 +637,106 @@ mod tests {
         let json = serde_json::to_value(CaptureTarget::Window { id: 42 }).unwrap();
         assert_eq!(json["kind"], "window");
         assert_eq!(json["id"], 42);
+    }
+
+    #[test]
+    fn automatic_capture_prefers_meeting_windows_and_never_generic_browser_windows() {
+        let targets = vec![
+            VisualCaptureTarget {
+                kind: "window".into(),
+                id: 1,
+                title: "Inbox".into(),
+                app_name: "Google Chrome".into(),
+                width: 1920,
+                height: 1080,
+            },
+            VisualCaptureTarget {
+                kind: "window".into(),
+                id: 2,
+                title: "Weekly sync".into(),
+                app_name: "Microsoft Teams".into(),
+                width: 1280,
+                height: 720,
+            },
+        ];
+        assert_eq!(choose_automatic_meeting_window(&targets), Some(2));
+
+        let browser_only = vec![targets[0].clone()];
+        assert_eq!(choose_automatic_meeting_window(&browser_only), None);
+        assert!(automatic_target(&browser_only).is_err());
+    }
+
+    #[test]
+    fn automatic_capture_detects_browser_meeting_titles_and_excludes_usememo() {
+        let targets = vec![
+            VisualCaptureTarget {
+                kind: "window".into(),
+                id: 1,
+                title: "UseMemo".into(),
+                app_name: "UseMemo".into(),
+                width: 1600,
+                height: 1000,
+            },
+            VisualCaptureTarget {
+                kind: "window".into(),
+                id: 2,
+                title: "Meet - weekly-sync".into(),
+                app_name: "Google Chrome".into(),
+                width: 1280,
+                height: 720,
+            },
+        ];
+        assert_eq!(choose_automatic_meeting_window(&targets), Some(2));
+        assert_eq!(filter_capture_targets(targets).len(), 1);
+
+        let meeting_about_usememo = vec![VisualCaptureTarget {
+            kind: "window".into(),
+            id: 3,
+            title: "UseMemo launch - Google Meet".into(),
+            app_name: "Google Chrome".into(),
+            width: 1280,
+            height: 720,
+        }];
+        assert_eq!(
+            choose_automatic_meeting_window(&meeting_about_usememo),
+            Some(3)
+        );
+    }
+
+    #[test]
+    fn automatic_capture_rejects_chat_home_windows_and_matches_prefixed_meet_titles() {
+        let slack_chat = vec![VisualCaptureTarget {
+            kind: "window".into(),
+            id: 1,
+            title: "general".into(),
+            app_name: "Slack".into(),
+            width: 1280,
+            height: 720,
+        }];
+        assert_eq!(choose_automatic_meeting_window(&slack_chat), None);
+
+        let macos_meet = vec![VisualCaptureTarget {
+            kind: "window".into(),
+            id: 2,
+            title: "Google Chrome - Meet - product-sync".into(),
+            app_name: "Google Chrome".into(),
+            width: 1280,
+            height: 720,
+        }];
+        assert_eq!(choose_automatic_meeting_window(&macos_meet), Some(2));
+
+        let unrelated_middle_match = vec![VisualCaptureTarget {
+            kind: "window".into(),
+            id: 3,
+            title: "Design notes - Meet - planning".into(),
+            app_name: "Notes".into(),
+            width: 1280,
+            height: 720,
+        }];
+        assert_eq!(
+            choose_automatic_meeting_window(&unrelated_middle_match),
+            None
+        );
     }
 
     #[test]
