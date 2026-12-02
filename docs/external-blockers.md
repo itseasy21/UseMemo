@@ -153,8 +153,8 @@ recognized meeting window and captures only that window, never the whole display
 can still explicitly choose a window or an entire display.
 
 Linux X11 and XWayland windows can be enumerated and captured directly. Native Wayland
-window enumeration is platform-restricted, so automatic window capture may be unavailable
-there even though explicit display capture can use the portal. Tests and the demo harness
+window enumeration is platform-restricted, and display capture depends on compositor
+protocols, so automatic window capture may be unavailable there. Tests and the demo harness
 use the synthetic backend via `MEMO_SYNTHETIC_CAPTURE=1`.
 
 **Unblock:** add a persistent Linux Wayland portal/PipeWire capture session behind the
