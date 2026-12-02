@@ -51,6 +51,7 @@ import {
   type ModelFileRecord,
   type SystemCheckRecord,
 } from "@/lib/host";
+import { isMobileHostPlatform } from "@/lib/platform";
 import { formatHostError, isTauri } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -392,6 +393,7 @@ function demoCatalogInitial(): CatalogItem[] {
 }
 
 export function ModelManager() {
+  const mobileHost = isMobileHostPlatform();
   const pushToast = useWorkspaceStore((state) => state.pushToast);
   const selectedMicrophone = useWorkspaceStore((state) => state.selectedMicrophone);
   const selectedModelId = useWorkspaceStore((state) => state.selectedModelId);
@@ -1204,14 +1206,16 @@ export function ModelManager() {
                 >
                   Create backup
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  leading={<FolderOpen className="size-3.5" />}
-                  onClick={() => void handleOpenBackups()}
-                >
-                  Open backups
-                </Button>
+                {!mobileHost && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leading={<FolderOpen className="size-3.5" />}
+                    onClick={() => void handleOpenBackups()}
+                  >
+                    Open backups
+                  </Button>
+                )}
               </div>
               {backups.length > 0 && (
                 <div className="mt-3 space-y-2">
