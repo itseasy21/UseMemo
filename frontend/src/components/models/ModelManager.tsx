@@ -54,6 +54,7 @@ type CatalogItem = {
   roleLabel: string;
   isSynthesis: boolean;
   isSearch: boolean;
+  isOcr: boolean;
   repo: string;
   description: string;
   files: ModelFileRecord[];
@@ -96,6 +97,12 @@ const FRIENDLY_NAMES: Record<
     summary: "Fast local LLM for transcript-based summaries, action items, and conversational Q&A.",
     badge: "Lightweight",
   },
+  "ocrs-text": {
+    title: "Ocrs Text",
+    subtitle: "Slide and screenshot OCR",
+    summary: "Compact local OCR for extracting text from meeting slides and shared screens. 12 MB.",
+    badge: "Linux",
+  },
   "gemma-4-e4b-it": {
     title: "Gemma 4 E4B",
     subtitle: "Best-quality summaries and chat",
@@ -122,6 +129,7 @@ const DISPLAY_ORDER: Record<string, number> = {
   "whisper-small": 1,
   "parakeet-unified-en": 2,
   "whisper-large-v3-turbo": 3,
+  "ocrs-text": 5,
   "qwen3.5-4b": 10,
   "gemma-4-e4b-it": 11,
   "multilingual-e5-small": 20,
@@ -141,20 +149,29 @@ function formatModelDisplayName(id: string): string {
     .join(" ");
 }
 
-function roleLabelFor(role: string): { label: string; isSynthesis: boolean } {
+function roleLabelFor(role: string): {
+  label: string;
+  isSynthesis: boolean;
+  isSearch: boolean;
+  isOcr: boolean;
+} {
+  const base = { isSynthesis: false, isSearch: false, isOcr: false };
   switch (role) {
     case "asr":
-      return { label: "Voice to Text", isSynthesis: false };
+      return { ...base, label: "Voice to Text" };
     case "fallback_asr":
-      return { label: "Compact Voice to Text", isSynthesis: false };
+      return { ...base, label: "Compact Voice to Text" };
     case "slm":
-      return { label: "Meeting Summary", isSynthesis: true };
+      return { ...base, label: "Meeting Summary", isSynthesis: true };
     case "pro_slm":
-      return { label: "Pro Meeting Summary", isSynthesis: true };
+      return { ...base, label: "Pro Meeting Summary", isSynthesis: true };
     case "search_embedding":
-      return { label: "Semantic Search", isSynthesis: false };
+      return { ...base, label: "Semantic Search", isSearch: true };
+    case "slide_ocr":
+      return { ...base, label: "Slide OCR", isOcr: true };
     default:
       return {
+        ...base,
         label: role,
         isSynthesis: role.toLowerCase().includes("synthesis") || role.toLowerCase().includes("slm"),
       };
@@ -354,6 +371,7 @@ function demoCatalogInitial(): CatalogItem[] {
     roleLabel: m.role,
     isSynthesis: m.role.toLowerCase().includes("synthesis"),
     isSearch: false,
+    isOcr: m.role === "slide_ocr",
     repo: m.repo,
     description: m.description,
     files: m.files,
@@ -406,13 +424,14 @@ export function ModelManager() {
       return hub.models.map((entry) => {
         const current = prevMap.get(entry.artifact.id);
         const isDownloading = inFlightDownloads.current.has(entry.artifact.id);
-        const { label, isSynthesis } = roleLabelFor(entry.artifact.role);
+        const { label, isSynthesis, isSearch, isOcr } = roleLabelFor(entry.artifact.role);
         return {
           id: entry.artifact.id,
           name: formatModelDisplayName(entry.artifact.id),
           roleLabel: label,
           isSynthesis,
-          isSearch: entry.artifact.role === "search_embedding",
+          isSearch,
+          isOcr,
           repo: entry.artifact.repo,
           description: entry.artifact.description,
           files: entry.artifact.files,
@@ -641,7 +660,14 @@ export function ModelManager() {
   const speechModels = useMemo(
     () =>
       catalog
-        .filter((item) => !item.isSynthesis && !item.isSearch)
+        .filter((item) => !item.isSynthesis && !item.isSearch && !item.isOcr)
+        .sort((a, b) => (DISPLAY_ORDER[a.id] ?? 99) - (DISPLAY_ORDER[b.id] ?? 99)),
+    [catalog],
+  );
+  const ocrModels = useMemo(
+    () =>
+      catalog
+        .filter((item) => item.isOcr)
         .sort((a, b) => (DISPLAY_ORDER[a.id] ?? 99) - (DISPLAY_ORDER[b.id] ?? 99)),
     [catalog],
   );
@@ -791,7 +817,41 @@ export function ModelManager() {
           </div>
         </section>
 
-        {/* Section 2: Meeting summary */}
+        {ocrModels.length > 0 && (
+          <section aria-labelledby="ocr-models-heading" className="mt-8">
+            <div className="mb-3.5">
+              <h2
+                id="ocr-models-heading"
+                className="flex items-center gap-2 text-[15px] font-semibold tracking-[-0.01em] text-text-primary"
+              >
+                <FileJson className="size-4 text-accent-primary" aria-hidden="true" />
+                Slide OCR
+              </h2>
+              <p className="mt-0.5 text-xs text-text-muted">
+                Extracts text from meeting-window screenshots so slides become searchable evidence.
+              </p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {ocrModels.map((model) => (
+                <GlassModelCard
+                  key={model.id}
+                  model={model}
+                  selected={false}
+                  busyDelete={Boolean(deletingIds[model.id])}
+                  busyVerify={Boolean(verifyingIds[model.id])}
+                  onDownload={() => void handleDownload(model)}
+                  onCancel={() => void handleCancelDownload(model)}
+                  onDelete={() => void handleDelete(model)}
+                  onVerify={() => void handleVerify(model)}
+                  onPrefer={() => undefined}
+                  canPrefer={false}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Section 3: Meeting summary */}
         <section aria-labelledby="synthesis-models-heading" className="mt-8">
           <div className="mb-3.5 flex items-center justify-between">
             <div>

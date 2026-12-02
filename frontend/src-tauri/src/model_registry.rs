@@ -288,6 +288,7 @@ pub enum ModelRole {
     DiarizationSegmentation,
     SpeakerEmbedding,
     SearchEmbedding,
+    SlideOcr,
     Slm,
     ProSlm,
 }
@@ -458,6 +459,22 @@ pub fn bge_small_en() -> ModelFile {
     }
 }
 
+pub fn ocrs_text_detection() -> ModelFile {
+    ModelFile {
+        filename: "text-detection.rten".into(),
+        size_bytes: 2_510_284,
+        sha256: "f15cfb56bd02c4bf478a20343986504a1f01e1665c2b3a0ad66340f054b1b5ca".into(),
+    }
+}
+
+pub fn ocrs_text_recognition() -> ModelFile {
+    ModelFile {
+        filename: "text-recognition.rten".into(),
+        size_bytes: 9_716_568,
+        sha256: "e484866d4cce403175bd8d00b128feb08ab42e208de30e42cd9889d8f1735a6e".into(),
+    }
+}
+
 fn slm_file_for_repo(repo: &str, default_pro: bool) -> ModelFile {
     match repo {
         "bartowski/google_gemma-3-4b-it-GGUF" => gemma3_4b_gguf(),
@@ -477,6 +494,10 @@ fn slm_file_for_repo(repo: &str, default_pro: bool) -> ModelFile {
 /// SHA-256; an unpinned artifact cannot be represented, so a download either
 /// matches the publisher bytes exactly or fails. Recommendation follows the
 /// hardware tier, not repo equality.
+fn artifact_supported_on_platform(artifact: &ModelArtifact) -> bool {
+    artifact.role != ModelRole::SlideOcr || cfg!(target_os = "linux")
+}
+
 pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<ModelArtifact> {
     if let Some(custom) = registry.artifacts.as_ref().filter(|list| !list.is_empty()) {
         return custom
@@ -493,6 +514,7 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                 };
                 art
             })
+            .filter(artifact_supported_on_platform)
             .collect();
     }
 
@@ -550,6 +572,18 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
             accelerator: "transcribe.cpp · CPU/GPU".into(),
         },
         ModelArtifact {
+            id: "ocrs-text".into(),
+            role: ModelRole::SlideOcr,
+            repo: "Pieces/ocrs-mirror".into(),
+            files: vec![ocrs_text_detection(), ocrs_text_recognition()],
+            description:
+                "Compact local OCR models that extract text from captured meeting slides and shared screens on Linux"
+                    .into(),
+            min_ram_gb: 2,
+            recommended: cfg!(target_os = "linux"),
+            accelerator: "ocrs · CPU SIMD".into(),
+        },
+        ModelArtifact {
             id: "qwen3.5-4b".into(),
             role: ModelRole::Slm,
             repo: registry.default_slm_repo.clone(),
@@ -597,6 +631,9 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
             accelerator: slm_accel.into(),
         },
     ]
+    .into_iter()
+    .filter(artifact_supported_on_platform)
+    .collect()
 }
 
 pub fn recommended_artifacts(

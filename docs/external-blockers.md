@@ -170,11 +170,10 @@ capture.
 
 ## Slide OCR
 
-**Contract only.** `screenshots.ocr_extracted_text` is indexed by FTS5 and
-`update_screenshot_ocr` persists results, but no OCR/vision engine runs.
-
-**Unblock:** run on-device OCR/vision over accepted frames and feed the text into the
-existing column. It must remain local and use the existing evidence rules.
+**Partial.** macOS/iOS use Apple Vision, Windows uses Windows Media OCR, and Linux uses
+the optional local Ocrs Text model pair. OCR output is indexed by FTS5 and included in
+meeting evidence. Linux users install the compact OCR models from AI Models before slide
+text extraction is available.
 
 ## Distribution and release
 

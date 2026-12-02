@@ -141,7 +141,14 @@ impl AppState {
             &paths.models_dir,
         )?;
         let hardware = HardwareProfile::detect();
-        let ocr: Arc<dyn OcrEngine> = Arc::from(default_ocr_engine());
+        let slide_ocr_artifact =
+            crate::model_registry::catalog(&brand.manifest().model_registry, &hardware)
+                .into_iter()
+                .find(|artifact| artifact.role == crate::model_registry::ModelRole::SlideOcr);
+        let ocr: Arc<dyn OcrEngine> = Arc::from(default_ocr_engine(
+            slide_ocr_artifact,
+            paths.models_dir.clone(),
+        ));
         tracing::info!(
             brand_id = %brand.manifest().brand_id,
             tier = %hardware.tier.as_str(),

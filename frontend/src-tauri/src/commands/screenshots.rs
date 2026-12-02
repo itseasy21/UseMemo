@@ -246,6 +246,13 @@ pub async fn analyze_screenshot_ocr(
         .await
         .map_err(|error| AppError::Capture(format!("OCR task panicked: {error}")))??;
 
+    let mut updated = state.db.get_screenshot(&screenshot_id).await?;
+    if extracted.trim().is_empty() {
+        // Do not overwrite a saved manual caption, but also do not hand that
+        // caption back as though OCR had just extracted it.
+        updated.ocr_extracted_text = None;
+        return Ok(updated);
+    }
     state
         .db
         .update_screenshot_ocr(&screenshot_id, &extracted)
