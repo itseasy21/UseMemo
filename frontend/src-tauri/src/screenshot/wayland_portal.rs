@@ -169,7 +169,32 @@ impl WaylandPortalCapture {
             .lock()
             .ok()
             .and_then(|token| token.clone());
-        let session = match PortalCaptureSession::start(restore_token.as_deref()) {
+        // zbus' blocking signal iterator cannot be cancelled while the picker
+        // is open. Run portal setup on a short-lived worker and poll it here so
+        // releasing capture can unblock the screenshot task promptly; if the
+        // picker later closes, the unclaimed session is dropped with the send.
+        let (setup_tx, setup_rx) = mpsc::channel();
+        thread::spawn(move || {
+            let result = PortalCaptureSession::start(restore_token.as_deref());
+            let _ = setup_tx.send(result);
+        });
+        let session_result = loop {
+            if generation != self.generation.load(Ordering::SeqCst) {
+                return Err(AppError::Capture(
+                    "Wayland window capture was released before the picker completed".into(),
+                ));
+            }
+            match setup_rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(result) => break result,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err(AppError::Capture(
+                        "Wayland portal setup stopped before the picker completed".into(),
+                    ));
+                }
+            }
+        };
+        let session = match session_result {
             Ok(session) => session,
             Err(error) => {
                 if error.to_string().contains("selection was cancelled") {
