@@ -42,27 +42,6 @@ jobs:
         with:
           key: release-version
 
-      - name: Install Linux system libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential cmake clang libclang-dev pkg-config \
-            libasound2-dev libayatana-appindicator3-dev libpulse-dev libssl-dev \
-            libwayland-dev libxcb1-dev libxcb-randr0-dev libpipewire-0.3-dev \
-            libwebkit2gtk-4.1-dev librsvg2-dev spirv-headers libvulkan-dev
-      - name: Cache Vulkan SDK files
-        uses: actions/cache@v4
-        with:
-          path: .cache/vulkan-sdk-1.4.321.0
-          key: vulkan-sdk-1.4.321.0-linux
-
-      - name: Install Vulkan SDK files
-        run: |
-          scripts/install-vulkan-sdk-linux.sh .cache/vulkan-sdk-1.4.321.0
-          echo "$PWD/.cache/vulkan-sdk-1.4.321.0/x86_64/bin" >> "$GITHUB_PATH"
-          echo "VULKAN_SDK=$PWD/.cache/vulkan-sdk-1.4.321.0/x86_64" >> "$GITHUB_ENV"
-
-
       - name: Bump version, commit, and tag
         id: bump
         env:
@@ -100,8 +79,10 @@ jobs:
           done
           sed -i -E "s/^version = \"[0-9]+\.[0-9]+\.[0-9]+\"/version = \"$version\"/" Cargo.toml
 
-          # Refresh Cargo.lock for the new workspace version.
-          cargo check --workspace --quiet
+          # Refresh Cargo.lock for the new workspace version without compiling
+          # native dependencies. Metadata resolution rewrites workspace package
+          # versions in the lockfile in seconds and does not need system SDKs.
+          cargo metadata --format-version 1 >/dev/null
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -111,7 +92,7 @@ jobs:
           git commit --allow-empty -m "chore: release v${version}"
           git tag -a "v${version}" -m "UseMemo v${version}"
 
-          # Another merge may land while cargo check runs; rebase and retry.
+          # Another merge may land while the release commit is prepared; rebase and retry.
           pushed=false
           for attempt in 1 2 3; do
             if git push origin "HEAD:${GITHUB_REF_NAME}"; then
