@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -295,6 +295,7 @@ pub struct VaultCounts {
 #[derive(Debug, Clone)]
 pub struct Database {
     pool: SqlitePool,
+    path: Option<PathBuf>,
     /// Serializes multi-statement SQLite writers in async space so concurrent
     /// screenshot capture, live note autosave, and transcription never collide
     /// on deferred read->write promotion (`SQLITE_BUSY_SNAPSHOT`).
@@ -333,6 +334,7 @@ impl Database {
             .await?;
         let database = Self {
             pool,
+            path: Some(path.to_path_buf()),
             write_lock: Arc::new(Mutex::new(())),
         };
         database.migrate().await?;
@@ -350,6 +352,7 @@ impl Database {
             .await?;
         let database = Self {
             pool,
+            path: None,
             write_lock: Arc::new(Mutex::new(())),
         };
         database.migrate().await?;
@@ -364,6 +367,30 @@ impl Database {
 
     pub fn pool(&self) -> &SqlitePool {
         &self.pool
+    }
+
+    /// Write a consistent database snapshot for local backup export. The write
+    /// lock blocks application writes while SQLite produces a consistent copy.
+    pub async fn snapshot_to(&self, target: &Path) -> AppResult<()> {
+        let _guard = self.write_lock.lock().await;
+        self.db_path()?;
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        if target.exists() {
+            std::fs::remove_file(target)?;
+        }
+        let escaped = target.to_string_lossy().replace('\'', "''");
+        sqlx::query(&format!("VACUUM INTO '{escaped}'"))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    fn db_path(&self) -> AppResult<PathBuf> {
+        self.path.clone().ok_or_else(|| {
+            AppError::Invalid("in-memory databases cannot be exported as backup snapshots".into())
+        })
     }
 
     /// Re-index a single meeting's FTS5 document in O(1) lookup time via `meeting_fts_map`.

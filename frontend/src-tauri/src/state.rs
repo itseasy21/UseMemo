@@ -120,6 +120,7 @@ impl AppState {
         let paths = brand.paths()?;
         paths.ensure()?;
         init_logging(&paths.cache_dir);
+        crate::commands::backup::apply_pending_restore(&paths, &brand.manifest().brand_id)?;
         let db = Database::connect(&paths.db_path).await?;
         let recovered_sessions = match db.recover_interrupted_meetings(&paths).await {
             Ok(count) => {

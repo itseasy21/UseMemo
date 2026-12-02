@@ -30,15 +30,20 @@ import { DEMO_HARDWARE, DEMO_MODELS, type DemoModelStatus } from "@/lib/demo-dat
 import { formatBytes } from "@/lib/format";
 import {
   cancelModelDownload,
+  createEncryptedBackup,
   deleteModel,
   downloadModel,
   exportDiagnostics,
   getBrandConfig,
+  listEncryptedBackups,
   listModels,
   probeMicrophone,
+  restoreEncryptedBackup,
+  restartApp,
   runSystemCheck,
   setAccelerationMode,
   verifyModel,
+  type BackupFileRecord,
   type HardwareProfileRecord,
   type MicrophoneProbeOutcomeRecord,
   type ModelFileRecord,
@@ -407,6 +412,11 @@ export function ModelManager() {
   const [runningChecks, setRunningChecks] = useState(false);
   const [testingMic, setTestingMic] = useState(false);
   const [micProbe, setMicProbe] = useState<MicrophoneProbeOutcomeRecord | null>(null);
+  const [backupPassphrase, setBackupPassphrase] = useState("");
+  const [backups, setBackups] = useState<BackupFileRecord[]>([]);
+  const [creatingBackup, setCreatingBackup] = useState(false);
+  const [restoringBackup, setRestoringBackup] = useState<string | null>(null);
+  const [restoreStaged, setRestoreStaged] = useState(false);
   const inFlightDownloads = useRef<Set<string>>(new Set());
 
   const refreshHub = useCallback(async () => {
@@ -445,6 +455,65 @@ export function ModelManager() {
       });
     });
   }, []);
+
+  const refreshBackups = useCallback(async () => {
+    if (!isTauri()) return;
+    try {
+      setBackups((await listEncryptedBackups()) ?? []);
+    } catch {
+      setBackups([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (native) void refreshBackups();
+  }, [native, refreshBackups]);
+
+  const handleCreateBackup = async () => {
+    if (!native || creatingBackup) return;
+    setCreatingBackup(true);
+    try {
+      const outcome = await createEncryptedBackup(backupPassphrase);
+      if (outcome) {
+        setBackupPassphrase("");
+        await refreshBackups();
+        pushToast(
+          "Encrypted backup created",
+          `${formatBytes(outcome.bytes)} · stored in the local backups folder`,
+          "success",
+        );
+      }
+    } catch (error) {
+      pushToast("Backup failed", formatHostError(error), "danger");
+    } finally {
+      setCreatingBackup(false);
+    }
+  };
+
+  const handleRestoreBackup = async (filename: string) => {
+    if (!native || restoringBackup) return;
+    const confirmed = window.confirm(
+      "Restore this backup? Your current vault will be moved aside and the app must restart to finish.",
+    );
+    if (!confirmed) return;
+    setRestoringBackup(filename);
+    try {
+      const outcome = await restoreEncryptedBackup(filename, backupPassphrase);
+      if (outcome?.restartRequired) {
+        setBackupPassphrase("");
+        setRestoreStaged(true);
+        pushToast(
+          "Restore ready",
+          "Restart UseMemo to replace the current vault with this backup.",
+          "accent",
+        );
+      }
+    } catch (error) {
+      pushToast("Restore failed", formatHostError(error), "danger");
+    } finally {
+      setRestoringBackup(null);
+    }
+  };
 
   const handleAccelerationMode = useCallback(
     async (mode: "auto" | "cpu" | "gpu") => {
@@ -1045,6 +1114,92 @@ export function ModelManager() {
                         {item.label}
                       </div>
                       <p className="mt-1.5 text-[11px] leading-5 text-text-muted">{item.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {native && (
+            <div className="border-t border-[var(--glass-border)] px-5 py-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="max-w-xl">
+                  <p className="text-xs font-medium text-text-primary">Encrypted vault backup</p>
+                  <p className="mt-1 text-[11px] leading-5 text-text-muted">
+                    Back up meetings, transcripts, notes, slides, and audio with a passphrase. Model
+                    files are not included because they can be downloaded again. Restore is staged
+                    safely and finishes after restart.
+                  </p>
+                </div>
+                {restoreStaged && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    leading={<RefreshCw className="size-3.5" />}
+                    onClick={() => void restartApp()}
+                  >
+                    Restart to finish restore
+                  </Button>
+                )}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <input
+                  type="password"
+                  value={backupPassphrase}
+                  onChange={(event) => setBackupPassphrase(event.target.value)}
+                  placeholder="Backup passphrase, 12+ characters"
+                  autoComplete="new-password"
+                  className="glass-input h-9 min-w-64 flex-1 px-3 text-xs text-text-primary outline-none focus:border-accent-primary/50"
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leading={
+                    creatingBackup ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="size-3.5" />
+                    )
+                  }
+                  disabled={creatingBackup || backupPassphrase.length < 12}
+                  onClick={() => void handleCreateBackup()}
+                >
+                  Create backup
+                </Button>
+              </div>
+              {backups.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  {backups.map((backup) => (
+                    <div
+                      key={backup.filename}
+                      className="glass-subtle flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-text-primary">
+                          {backup.filename}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-text-muted">
+                          {formatBytes(backup.bytes)}
+                          {backup.modifiedAtMs
+                            ? ` · ${new Date(backup.modifiedAtMs).toLocaleString()}`
+                            : ""}
+                        </p>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        leading={
+                          restoringBackup === backup.filename ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <RefreshCw className="size-3.5" />
+                          )
+                        }
+                        disabled={restoringBackup !== null || backupPassphrase.length < 12}
+                        onClick={() => void handleRestoreBackup(backup.filename)}
+                      >
+                        Restore
+                      </Button>
                     </div>
                   ))}
                 </div>

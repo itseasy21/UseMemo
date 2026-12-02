@@ -355,6 +355,22 @@ export type SystemCheckRecord = {
   detail: string;
 };
 
+export type BackupOutcomeRecord = {
+  path: string;
+  bytes: number;
+};
+
+export type BackupFileRecord = {
+  filename: string;
+  bytes: number;
+  modifiedAtMs: number;
+};
+
+export type RestoreStageOutcomeRecord = {
+  filename: string;
+  restartRequired: boolean;
+};
+
 export type CreateMeetingPayload = {
   title?: string;
   screenshotIntervalSec?: number;
@@ -410,6 +426,25 @@ export function exportDiagnostics(destinationDir?: string) {
 
 export function runSystemCheck() {
   return invokeHost<SystemCheckRecord[]>("run_system_check");
+}
+
+export function createEncryptedBackup(passphrase: string) {
+  return invokeHost<BackupOutcomeRecord>("create_encrypted_backup", { passphrase });
+}
+
+export function listEncryptedBackups() {
+  return invokeHost<BackupFileRecord[]>("list_encrypted_backups");
+}
+
+export function restoreEncryptedBackup(filename: string, passphrase: string) {
+  return invokeHost<RestoreStageOutcomeRecord>("restore_encrypted_backup", {
+    filename,
+    passphrase,
+  });
+}
+
+export function restartApp() {
+  return invokeHost<void>("restart_app");
 }
 
 // --- Meetings & Recording ---
