@@ -201,6 +201,13 @@ impl WaylandPortalCapture {
         Ok(())
     }
 
+    pub fn has_active_session(&self) -> bool {
+        self.session
+            .lock()
+            .map(|guard| guard.is_some())
+            .unwrap_or(false)
+    }
+
     pub fn capture(&self) -> AppResult<CapturedFrame> {
         self.ensure_session()?;
         let deadline = Instant::now() + FRAME_WAIT_TIMEOUT;

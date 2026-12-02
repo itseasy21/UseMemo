@@ -230,6 +230,14 @@ impl ScreenCapture for SystemScreenCapture {
             .read()
             .map(|guard| *guard)
             .unwrap_or(CaptureTarget::Auto);
+        #[cfg(all(target_os = "linux", feature = "wayland-portal"))]
+        if matches!(current, CaptureTarget::Auto)
+            && crate::screenshot::wayland_portal::is_wayland_session()
+            && self.wayland_portal.has_active_session()
+        {
+            return self.wayland_portal.capture();
+        }
+
         let effective = if matches!(current, CaptureTarget::Auto) {
             match self
                 .list_targets()
