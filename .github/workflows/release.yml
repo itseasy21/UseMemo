@@ -136,7 +136,7 @@ jobs:
   publish:
     name: publish GitHub release
     needs: [version, package]
-    if: always() && needs.version.outputs.should_release == 'true'
+    if: needs.version.outputs.should_release == 'true' && needs.package.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

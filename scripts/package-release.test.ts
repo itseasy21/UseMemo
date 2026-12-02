@@ -34,6 +34,8 @@ test("release rebases keep emptied recovery commits and retry tag pushes", () =>
   assert.match(workflow, /git rebase --reapply-cherry-picks --empty=keep/);
   assert.match(workflow, /tag_pushed=false/);
   assert.match(workflow, /Could not push release tag after 3 attempts/);
+  assert.match(workflow, /needs\.package\.result == 'success'/);
+  assert.doesNotMatch(workflow, /if: always\(\) && needs\.version/);
 });
 
 test("Linux packaging installs capture headers", () => {
