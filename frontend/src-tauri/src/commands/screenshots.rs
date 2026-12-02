@@ -242,9 +242,11 @@ pub async fn analyze_screenshot_ocr(
         .await
         .map_err(|error| AppError::Capture(format!("OCR task panicked: {error}")))??;
 
-    state
-        .db
-        .update_screenshot_ocr(&screenshot_id, &extracted)
-        .await?;
+    if !extracted.trim().is_empty() {
+        state
+            .db
+            .update_screenshot_ocr(&screenshot_id, &extracted)
+            .await?;
+    }
     state.db.get_screenshot(&screenshot_id).await
 }
