@@ -160,6 +160,12 @@ export function NewRecordingDialog() {
         setCapabilities(nextCaps);
         setHub(nextHub);
         setTargets(nextTargets);
+        const validTargetKeys = new Set(
+          (nextTargets?.visualTargets ?? []).map((target) => `${target.kind}:${target.id}`),
+        );
+        setSelectedTargetKey((current) =>
+          current === "auto" || validTargetKeys.has(current) ? current : "auto",
+        );
         const systemReady = Boolean(
           nextCaps?.systemAudio &&
           (!nextCaps.systemAudioPermissionRequired || nextCaps.systemAudioPermissionGranted),
@@ -443,10 +449,20 @@ export function NewRecordingDialog() {
         let captureTarget: CaptureTargetInput = { kind: "auto" };
         if (selectedTargetKey.startsWith("display:")) {
           const id = Number(selectedTargetKey.slice("display:".length));
-          if (Number.isFinite(id) && id > 0) captureTarget = { kind: "display", id };
+          const stillExists = targets?.visualTargets.some(
+            (target) => target.kind === "display" && target.id === id,
+          );
+          if (Number.isFinite(id) && id > 0 && stillExists) {
+            captureTarget = { kind: "display", id };
+          }
         } else if (selectedTargetKey.startsWith("window:")) {
           const id = Number(selectedTargetKey.slice("window:".length));
-          if (Number.isFinite(id) && id > 0) captureTarget = { kind: "window", id };
+          const stillExists = targets?.visualTargets.some(
+            (target) => target.kind === "window" && target.id === id,
+          );
+          if (Number.isFinite(id) && id > 0 && stillExists) {
+            captureTarget = { kind: "window", id };
+          }
         }
         const recording = await startRecording(meeting.id, {
           captureSystemAudio: sources.system,
