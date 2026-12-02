@@ -434,7 +434,7 @@ pub fn set_acceleration_mode(models_dir: &Path, mode: &str) -> Result<String, St
     Ok(normalized)
 }
 
-fn requested_backend(hardware: &HardwareProfile, mode: &str) -> &'static str {
+pub(crate) fn requested_backend(hardware: &HardwareProfile, mode: &str) -> &'static str {
     if mode == "cpu" {
         return "cpu";
     }

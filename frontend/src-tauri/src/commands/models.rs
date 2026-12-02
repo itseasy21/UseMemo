@@ -1,3 +1,6 @@
+use std::path::Path;
+
+use memo_litert_bridge::WorkerClient;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -92,6 +95,71 @@ pub fn list_models(state: State<'_, AppState>) -> ModelHubResponse {
     }
 }
 
+async fn smoke_test_slm_artifact(
+    artifact: &ModelArtifact,
+    models_dir: &Path,
+    hardware: &HardwareProfile,
+) -> AppResult<()> {
+    let file = artifact
+        .files
+        .first()
+        .ok_or_else(|| AppError::Invalid("synthesis model artifact has no model file".into()))?;
+    let model_path = artifact.local_path(models_dir, &file.filename);
+    let program = crate::synthesis::sidecar::discover_worker().ok_or_else(|| {
+        AppError::Invalid(
+            "synthesis model passed checksum verification but the local inference worker is unavailable"
+                .into(),
+        )
+    })?;
+    let mut client = WorkerClient::spawn(&program, &[]).await.map_err(|error| {
+        AppError::Invalid(format!(
+            "synthesis inference worker could not be started: {error}"
+        ))
+    })?;
+    client.hello().await.map_err(|error| {
+        AppError::Invalid(format!(
+            "synthesis inference worker did not answer its handshake: {error}"
+        ))
+    })?;
+    let mode = crate::synthesis::sidecar::acceleration_mode(models_dir);
+    let backend = crate::synthesis::sidecar::requested_backend(hardware, &mode);
+    client
+        .load_model(
+            model_path.to_string_lossy().into_owned(),
+            Some(backend.into()),
+            Some(2_048),
+        )
+        .await
+        .map_err(|error| {
+            AppError::Invalid(format!(
+                "synthesis model passed checksum verification but could not be loaded: {error}"
+            ))
+        })?;
+    let output = client
+        .generate(
+            "You are a concise local assistant.",
+            "Reply with the word ready.",
+            0.0,
+            1.0,
+            1,
+            16,
+            |_| {},
+        )
+        .await
+        .map_err(|error| {
+            AppError::Invalid(format!(
+                "synthesis model loaded but inference verification failed: {error}"
+            ))
+        })?;
+    let _ = client.shutdown().await;
+    if output.trim().is_empty() {
+        return Err(AppError::Invalid(
+            "synthesis model verification returned no text".into(),
+        ));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn verify_model(
     state: State<'_, AppState>,
@@ -175,6 +243,38 @@ pub async fn verify_model(
             return Err(AppError::Invalid(
                 "semantic search model verification returned no embedding".into(),
             ));
+        }
+    }
+    if valid && matches!(artifact.role, ModelRole::Slm | ModelRole::ProSlm) {
+        let file = artifact.files.first().ok_or_else(|| {
+            AppError::Invalid("synthesis model artifact has no model file".into())
+        })?;
+        let model_path = artifact.local_path(&state.paths.models_dir, &file.filename);
+        let active = state.synthesis.read().await.clone();
+        if active.model_path() == Some(model_path.as_path()) {
+            let output = active
+                .generate(crate::synthesis::types::SynthesisRequest {
+                    system: "You are a concise local assistant.".into(),
+                    user: "Reply with the word ready.".into(),
+                    temperature: 0.0,
+                    top_p: 1.0,
+                    top_k: 1,
+                    max_output_tokens: 16,
+                    grammar: None,
+                })
+                .await
+                .map_err(|error| {
+                    AppError::Invalid(format!(
+                        "active synthesis model inference verification failed: {error}"
+                    ))
+                })?;
+            if output.trim().is_empty() {
+                return Err(AppError::Invalid(
+                    "active synthesis model verification returned no text".into(),
+                ));
+            }
+        } else {
+            smoke_test_slm_artifact(&artifact, &state.paths.models_dir, &state.hardware).await?;
         }
     }
     if valid && artifact.role == ModelRole::SlideOcr {
@@ -365,4 +465,50 @@ fn find_artifact(state: &AppState, artifact_id: &str) -> AppResult<ModelArtifact
         .into_iter()
         .find(|artifact| artifact.id == artifact_id)
         .ok_or_else(|| AppError::not_found(format!("model artifact {artifact_id}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model_registry::ModelFile;
+
+    #[tokio::test]
+    async fn slm_smoke_verification_runs_real_inference_when_provided() {
+        let Ok(model) = std::env::var("MEMO_TEST_QWEN_MODEL") else {
+            eprintln!("skipping real synthesis verification test: model path is not set");
+            return;
+        };
+        if std::env::var_os("MEMO_LITERT_WORKER").is_none() {
+            eprintln!("skipping real synthesis verification test: worker path is not set");
+            return;
+        }
+        let model_path = Path::new(&model);
+        if !model_path.is_file() {
+            eprintln!("skipping real synthesis verification test: model file is missing");
+            return;
+        }
+        let artifact = ModelArtifact {
+            id: "verification-qwen".into(),
+            role: ModelRole::Slm,
+            repo: ".".into(),
+            files: vec![ModelFile {
+                filename: model_path
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned(),
+                size_bytes: model_path.metadata().unwrap().len(),
+                sha256: "0".repeat(64),
+            }],
+            description: "test artifact".into(),
+            min_ram_gb: 0,
+            recommended: false,
+            accelerator: "cpu".into(),
+        };
+        let models_dir = model_path.parent().unwrap();
+        let hardware = HardwareProfile::with_ram(16 * crate::model_registry::GIB);
+        smoke_test_slm_artifact(&artifact, models_dir, &hardware)
+            .await
+            .unwrap();
+    }
 }
