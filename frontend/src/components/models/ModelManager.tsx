@@ -491,12 +491,13 @@ export function ModelManager() {
     }
   };
 
-  const handleRestoreBackup = async (filename: string) => {
+  const handleRestoreBackup = (filename: string) => {
     if (!native || restoringBackup) return;
-    if (confirmingRestore !== filename) {
-      setConfirmingRestore(filename);
-      return;
-    }
+    setConfirmingRestore(filename);
+  };
+
+  const performRestoreBackup = async (filename: string) => {
+    if (!native || restoringBackup) return;
     setConfirmingRestore(null);
     setRestoringBackup(filename);
     try {
@@ -1187,21 +1188,43 @@ export function ModelManager() {
                             : ""}
                         </p>
                       </div>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        leading={
-                          restoringBackup === backup.filename ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                          ) : (
-                            <RefreshCw className="size-3.5" />
-                          )
-                        }
-                        disabled={restoringBackup !== null || backupPassphrase.length < 12}
-                        onClick={() => void handleRestoreBackup(backup.filename)}
-                      >
-                        {confirmingRestore === backup.filename ? "Confirm restore" : "Restore"}
-                      </Button>
+                      {confirmingRestore === backup.filename ? (
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            leading={
+                              restoringBackup === backup.filename ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <RefreshCw className="size-3.5" />
+                              )
+                            }
+                            disabled={restoringBackup !== null || backupPassphrase.length < 12}
+                            onClick={() => void performRestoreBackup(backup.filename)}
+                          >
+                            Confirm restore
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={restoringBackup !== null}
+                            onClick={() => setConfirmingRestore(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          leading={<RefreshCw className="size-3.5" />}
+                          disabled={restoringBackup !== null || backupPassphrase.length < 12}
+                          onClick={() => handleRestoreBackup(backup.filename)}
+                        >
+                          Restore
+                        </Button>
+                      )}
                     </div>
                   ))}
                 </div>
