@@ -42,27 +42,6 @@ jobs:
         with:
           key: release-version
 
-      - name: Install Linux system libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential cmake clang libclang-dev pkg-config \
-            libasound2-dev libayatana-appindicator3-dev libssl-dev \
-            libwayland-dev libxcb1-dev libxcb-randr0-dev \
-            libwebkit2gtk-4.1-dev librsvg2-dev spirv-headers libvulkan-dev
-      - name: Cache Vulkan SDK files
-        uses: actions/cache@v4
-        with:
-          path: .cache/vulkan-sdk-1.4.321.0
-          key: vulkan-sdk-1.4.321.0-linux
-
-      - name: Install Vulkan SDK files
-        run: |
-          scripts/install-vulkan-sdk-linux.sh .cache/vulkan-sdk-1.4.321.0
-          echo "$PWD/.cache/vulkan-sdk-1.4.321.0/x86_64/bin" >> "$GITHUB_PATH"
-          echo "VULKAN_SDK=$PWD/.cache/vulkan-sdk-1.4.321.0/x86_64" >> "$GITHUB_ENV"
-
-
       - name: Bump version, commit, and tag
         id: bump
         env:
@@ -100,8 +79,10 @@ jobs:
           done
           sed -i -E "s/^version = \"[0-9]+\.[0-9]+\.[0-9]+\"/version = \"$version\"/" Cargo.toml
 
-          # Refresh Cargo.lock for the new workspace version.
-          cargo check --workspace --quiet
+          # Refresh Cargo.lock for the new workspace version without compiling
+          # native dependencies. Metadata resolution rewrites workspace package
+          # versions in the lockfile in seconds and does not need system SDKs.
+          cargo metadata --format-version 1 >/dev/null
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -111,7 +92,7 @@ jobs:
           git commit --allow-empty -m "chore: release v${version}"
           git tag -a "v${version}" -m "UseMemo v${version}"
 
-          # Another merge may land while cargo check runs; rebase and retry.
+          # Another merge may land while the release commit is prepared; rebase and retry.
           pushed=false
           for attempt in 1 2 3; do
             if git push origin "HEAD:${GITHUB_REF_NAME}"; then
@@ -119,14 +100,28 @@ jobs:
               break
             fi
             git fetch origin "${GITHUB_REF_NAME}"
-            git rebase "origin/${GITHUB_REF_NAME}"
+            git rebase --reapply-cherry-picks --empty=keep "origin/${GITHUB_REF_NAME}"
             git tag -f -a "v${version}" -m "UseMemo v${version}"
           done
           if [ "$pushed" != "true" ]; then
             echo "::error::Could not push release commit after 3 attempts."
             exit 1
           fi
-          git push -f origin "v${version}"
+          # Tag pushes can hit transient git hosting errors after the commit
+          # itself has landed. Retry them so a later queued release does not
+          # need to reconstruct the missing tag.
+          tag_pushed=false
+          for attempt in 1 2 3; do
+            if git push -f origin "v${version}"; then
+              tag_pushed=true
+              break
+            fi
+            sleep $((attempt * 5))
+          done
+          if [ "$tag_pushed" != "true" ]; then
+            echo "::error::Could not push release tag after 3 attempts."
+            exit 1
+          fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   package:
@@ -141,7 +136,7 @@ jobs:
   publish:
     name: publish GitHub release
     needs: [version, package]
-    if: always() && needs.version.outputs.should_release == 'true'
+    if: needs.version.outputs.should_release == 'true' && needs.package.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

@@ -25,6 +25,29 @@ function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "use-memo-release-"));
 }
 
+test("release rebases keep emptied recovery commits and retry tag pushes", () => {
+  const workflow = fs
+    .readFileSync(".github/workflows/release.yml", "utf8")
+    .replace(/\r\n/g, "\n");
+  assert.match(workflow, /cargo metadata --format-version 1/);
+  assert.doesNotMatch(workflow, /cargo check --workspace --quiet/);
+  assert.match(workflow, /git rebase --reapply-cherry-picks --empty=keep/);
+  assert.match(workflow, /tag_pushed=false/);
+  assert.match(workflow, /Could not push release tag after 3 attempts/);
+  assert.match(workflow, /needs\.package\.result == 'success'/);
+  assert.doesNotMatch(workflow, /if: always\(\) && needs\.version/);
+});
+
+test("Linux packaging installs capture headers", () => {
+  const contents = fs
+    .readFileSync(".github/workflows/package.yml", "utf8")
+    .replace(/\r\n/g, "\n");
+  assert.match(contents, /os: ubuntu-24\.04/);
+  assert.doesNotMatch(contents, /os: ubuntu-22\.04/);
+  assert.match(contents, /libpipewire-0\.3-dev/);
+  assert.match(contents, /libpulse-dev/);
+});
+
 test("release names are normalized per platform and version", () => {
   assert.equal(
     releaseFileName({
