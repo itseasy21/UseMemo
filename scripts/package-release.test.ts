@@ -25,6 +25,13 @@ function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "use-memo-release-"));
 }
 
+test("Linux release jobs install PipeWire headers", () => {
+  for (const workflow of [".github/workflows/release.yml", ".github/workflows/package.yml"]) {
+    const contents = fs.readFileSync(workflow, "utf8").replace(/\r\n/g, "\n");
+    assert.match(contents, /libpipewire-0\.3-dev/);
+  }
+});
+
 test("release names are normalized per platform and version", () => {
   assert.equal(
     releaseFileName({
