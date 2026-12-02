@@ -176,9 +176,10 @@ mod linux_ocrs {
         }
 
         fn build_engine(&self) -> AppResult<ocrs::OcrEngine> {
-            let artifact = self.artifact.as_ref().ok_or_else(|| {
-                AppError::Capture("slide OCR model is not configured".into())
-            })?;
+            let artifact = self
+                .artifact
+                .as_ref()
+                .ok_or_else(|| AppError::Capture("slide OCR model is not configured".into()))?;
             if !artifact.is_installed(&self.models_dir) {
                 return Err(AppError::Capture(
                     "slide OCR model is not installed; install Ocrs Text in AI Models".into(),
@@ -194,20 +195,29 @@ mod linux_ocrs {
                 .iter()
                 .find(|file| file.filename.contains("rec"))
                 .ok_or_else(|| AppError::Capture("slide OCR recognition model missing".into()))?;
-            let detection_model = rten::Model::load_file(
-                artifact.local_path(&self.models_dir, &detection.filename),
-            )
-            .map_err(|error| AppError::Capture(format!("slide OCR detection model failed to load: {error}")))?;
+            let detection_model =
+                rten::Model::load_file(artifact.local_path(&self.models_dir, &detection.filename))
+                    .map_err(|error| {
+                        AppError::Capture(format!(
+                            "slide OCR detection model failed to load: {error}"
+                        ))
+                    })?;
             let recognition_model = rten::Model::load_file(
                 artifact.local_path(&self.models_dir, &recognition.filename),
             )
-            .map_err(|error| AppError::Capture(format!("slide OCR recognition model failed to load: {error}")))?;
+            .map_err(|error| {
+                AppError::Capture(format!(
+                    "slide OCR recognition model failed to load: {error}"
+                ))
+            })?;
             ocrs::OcrEngine::new(ocrs::OcrEngineParams {
                 detection_model: Some(detection_model),
                 recognition_model: Some(recognition_model),
                 ..Default::default()
             })
-            .map_err(|error| AppError::Capture(format!("slide OCR engine failed to initialize: {error}")))
+            .map_err(|error| {
+                AppError::Capture(format!("slide OCR engine failed to initialize: {error}"))
+            })
         }
     }
 
@@ -224,7 +234,9 @@ mod linux_ocrs {
 
         fn recognize_rgba(&self, width: u32, height: u32, rgba: &[u8]) -> AppResult<String> {
             if rgba.len() != width as usize * height as usize * 4 {
-                return Err(AppError::Capture("invalid RGBA buffer size for slide OCR".into()));
+                return Err(AppError::Capture(
+                    "invalid RGBA buffer size for slide OCR".into(),
+                ));
             }
             let mut guard = self
                 .engine
@@ -243,13 +255,15 @@ mod linux_ocrs {
             }
             let source = ocrs::ImageSource::from_bytes(&rgb, (width, height))
                 .map_err(|error| AppError::Capture(format!("invalid slide OCR image: {error}")))?;
-            let input = engine
-                .prepare_input(source)
-                .map_err(|error| AppError::Capture(format!("slide OCR preprocessing failed: {error}")))?;
+            let input = engine.prepare_input(source).map_err(|error| {
+                AppError::Capture(format!("slide OCR preprocessing failed: {error}"))
+            })?;
             engine
                 .get_text(&input)
                 .map(|text| text.trim().to_string())
-                .map_err(|error| AppError::Capture(format!("slide OCR recognition failed: {error}")))
+                .map_err(|error| {
+                    AppError::Capture(format!("slide OCR recognition failed: {error}"))
+                })
         }
     }
 }
@@ -299,7 +313,12 @@ pub fn default_ocr_engine(
     {
         Box::new(linux_ocrs::LinuxOcrs::new(slide_ocr_artifact, models_dir))
     }
-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows", target_os = "linux")))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_os = "linux"
+    )))]
     {
         let _ = (slide_ocr_artifact, models_dir);
         Box::new(UnavailableOcr)
