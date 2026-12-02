@@ -81,6 +81,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::backup::create_encrypted_backup,
             commands::backup::list_encrypted_backups,
+            commands::backup::delete_encrypted_backup,
+            commands::backup::open_backups_folder,
             commands::backup::restore_encrypted_backup,
             commands::backup::restart_app,
             commands::brand::get_brand_config,
