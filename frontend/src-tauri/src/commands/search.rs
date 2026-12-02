@@ -272,7 +272,11 @@ async fn semantic_search(
     let Some(artifact) = embedding_artifact(state) else {
         return Ok(Vec::new());
     };
-    let mut guard = state.embedding_worker.lock().await;
+    let Ok(mut guard) = state.embedding_worker.try_lock() else {
+        // A prior search is already indexing or embedding. Return FTS-only results
+        // instead of queuing one full-vault indexing pass per keystroke.
+        return Ok(Vec::new());
+    };
     if guard
         .as_ref()
         .is_some_and(|(model_id, _)| model_id != &artifact.id)

@@ -656,7 +656,7 @@ export function ModelManager() {
               AI Models
             </h1>
             <p className="mt-1.5 max-w-[540px] text-[13.5px] leading-6 text-text-muted">
-              Download once to transcribe audio, generate summaries, and chat with your meetings
+              Download once to transcribe audio, search meetings, generate summaries, and chat
               completely offline.
             </p>
           </div>
