@@ -236,7 +236,18 @@ fn run_generation<W: Write>(
     grammar: Option<&str>,
     writer: &mut W,
 ) -> Result<String, String> {
-    let prompt = format_prompt(&loaded.model, system, user);
+    let mut prompt = format_prompt(&loaded.model, system, user);
+    let qwen_reasoning = loaded
+        .path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.to_ascii_lowercase().contains("qwen3"));
+    if qwen_reasoning {
+        // Qwen3-style templates otherwise spend output tokens on a visible
+        // scratchpad. Prefill an empty completed think block so decoding starts
+        // at the user-facing answer.
+        prompt.push_str("<think>\n\n</think>\n");
+    }
     let prompt_tokens = loaded.model.vocab().tokenize(prompt.as_bytes(), true, true);
     if prompt_tokens.is_empty() {
         return Err("prompt tokenized to zero tokens".into());

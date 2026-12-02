@@ -162,6 +162,66 @@ impl SidecarEngine {
     }
 }
 
+const REASONING_OPEN: &str = "<think>";
+const REASONING_CLOSE: &str = "</think>";
+
+fn partial_suffix_len(value: &str, needle: &str) -> usize {
+    let max = value.len().min(needle.len().saturating_sub(1));
+    (1..=max)
+        .rev()
+        .find(|len| value.ends_with(&needle[..*len]))
+        .unwrap_or(0)
+}
+
+/// Suppresses reasoning-model scratchpad tags while preserving visible output,
+/// even when `<think>` or `</think>` is split across token deltas.
+#[derive(Default)]
+struct ReasoningStreamFilter {
+    pending: String,
+    in_reasoning: bool,
+}
+
+impl ReasoningStreamFilter {
+    fn push(&mut self, delta: &str) -> String {
+        self.pending.push_str(delta);
+        let mut visible = String::new();
+        loop {
+            if self.in_reasoning {
+                if let Some(pos) = self.pending.find(REASONING_CLOSE) {
+                    self.pending.drain(..pos + REASONING_CLOSE.len());
+                    self.in_reasoning = false;
+                    continue;
+                }
+                let keep = partial_suffix_len(&self.pending, REASONING_CLOSE);
+                let end = self.pending.len() - keep;
+                self.pending.drain(..end);
+                break;
+            }
+
+            if let Some(pos) = self.pending.find(REASONING_OPEN) {
+                visible.push_str(&self.pending[..pos]);
+                self.pending.drain(..pos + REASONING_OPEN.len());
+                self.in_reasoning = true;
+                continue;
+            }
+            let keep = partial_suffix_len(&self.pending, REASONING_OPEN);
+            let end = self.pending.len() - keep;
+            visible.push_str(&self.pending[..end]);
+            self.pending.drain(..end);
+            break;
+        }
+        visible
+    }
+
+    fn finish(mut self) -> String {
+        if self.in_reasoning {
+            String::new()
+        } else {
+            std::mem::take(&mut self.pending)
+        }
+    }
+}
+
 #[async_trait]
 impl SynthesisEngine for SidecarEngine {
     fn engine_id(&self) -> &str {
@@ -194,6 +254,8 @@ impl SynthesisEngine for SidecarEngine {
         let client = guard
             .as_mut()
             .ok_or_else(|| AppError::Synthesis("worker client was not initialized".into()))?;
+        let mut filter = ReasoningStreamFilter::default();
+        let mut visible_output = String::new();
         let result = client
             .generate_with_grammar(
                 &request.system,
@@ -203,10 +265,21 @@ impl SynthesisEngine for SidecarEngine {
                 request.top_k,
                 request.max_output_tokens,
                 request.grammar,
-                |delta| on_token(delta),
+                |delta| {
+                    let visible = filter.push(delta);
+                    if !visible.is_empty() {
+                        visible_output.push_str(&visible);
+                        on_token(&visible);
+                    }
+                },
             )
             .await;
 
+        let tail = filter.finish();
+        if !tail.is_empty() {
+            visible_output.push_str(&tail);
+            on_token(&tail);
+        }
         *self.last_activity.lock().await = Instant::now();
 
         if result.is_err() {
@@ -215,7 +288,9 @@ impl SynthesisEngine for SidecarEngine {
                 let _ = dead.kill().await;
             }
         }
-        result.map_err(|error| AppError::Synthesis(error.to_string()))
+        result
+            .map(|_| visible_output)
+            .map_err(|error| AppError::Synthesis(error.to_string()))
     }
 }
 
@@ -386,6 +461,25 @@ pub fn sidecar_for_model(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reasoning_stream_filter_hides_split_scratchpad_tokens() {
+        let mut filter = ReasoningStreamFilter::default();
+        let mut visible = String::new();
+        for delta in ["<th", "ink>secret", " chain</th", "ink>", "answer"] {
+            visible.push_str(&filter.push(delta));
+        }
+        visible.push_str(&filter.finish());
+        assert_eq!(visible, "answer");
+    }
+
+    #[test]
+    fn reasoning_stream_filter_preserves_normal_text() {
+        let mut filter = ReasoningStreamFilter::default();
+        let mut visible = filter.push("plain answer");
+        visible.push_str(&filter.finish());
+        assert_eq!(visible, "plain answer");
+    }
 
     #[test]
     fn cpu_preference_wins_over_metal() {
