@@ -10,6 +10,8 @@ pub mod encode;
 pub mod ocr;
 pub mod paths;
 pub mod policy;
+#[cfg(all(target_os = "linux", feature = "wayland-portal"))]
+pub mod wayland_portal;
 
 pub use capture::{
     default_backend, CaptureTarget, CapturedFrame, ScreenCapture, SyntheticScreenCapture,

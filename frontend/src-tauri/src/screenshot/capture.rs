@@ -70,6 +70,8 @@ impl CapturedFrame {
 pub trait ScreenCapture: Send + Sync {
     fn capture(&self) -> AppResult<CapturedFrame>;
 
+    fn end_capture_session(&self) {}
+
     fn is_supported(&self) -> bool {
         true
     }
@@ -199,12 +201,16 @@ fn filter_capture_targets(mut targets: Vec<VisualCaptureTarget>) -> Vec<VisualCa
 #[derive(Debug, Default)]
 pub struct SystemScreenCapture {
     target: RwLock<CaptureTarget>,
+    #[cfg(all(target_os = "linux", feature = "wayland-portal"))]
+    wayland_portal: crate::screenshot::wayland_portal::WaylandPortalCapture,
 }
 
 impl SystemScreenCapture {
     pub fn new() -> Self {
         Self {
             target: RwLock::new(CaptureTarget::Auto),
+            #[cfg(all(target_os = "linux", feature = "wayland-portal"))]
+            wayland_portal: crate::screenshot::wayland_portal::WaylandPortalCapture::default(),
         }
     }
 }
@@ -224,8 +230,30 @@ impl ScreenCapture for SystemScreenCapture {
             .read()
             .map(|guard| *guard)
             .unwrap_or(CaptureTarget::Auto);
+        #[cfg(all(target_os = "linux", feature = "wayland-portal"))]
+        if matches!(current, CaptureTarget::Auto)
+            && crate::screenshot::wayland_portal::is_wayland_session()
+            && self.wayland_portal.has_active_session()
+        {
+            return self.wayland_portal.capture();
+        }
+
         let effective = if matches!(current, CaptureTarget::Auto) {
-            automatic_target(&self.list_targets()?)?
+            match self
+                .list_targets()
+                .and_then(|targets| automatic_target(&targets))
+            {
+                Ok(target) => target,
+                Err(error) => {
+                    #[cfg(all(target_os = "linux", feature = "wayland-portal"))]
+                    {
+                        if crate::screenshot::wayland_portal::is_wayland_session() {
+                            return self.wayland_portal.capture();
+                        }
+                    }
+                    return Err(error);
+                }
+            }
         } else {
             current
         };
@@ -247,9 +275,18 @@ impl ScreenCapture for SystemScreenCapture {
     }
 
     fn set_target(&self, target: CaptureTarget) {
+        #[cfg(all(target_os = "linux", feature = "wayland-portal"))]
+        if !matches!(target, CaptureTarget::Auto) {
+            self.wayland_portal.release();
+        }
         if let Ok(mut guard) = self.target.write() {
             *guard = target;
         }
+    }
+
+    fn end_capture_session(&self) {
+        #[cfg(all(target_os = "linux", feature = "wayland-portal"))]
+        self.wayland_portal.release();
     }
 
     fn target(&self) -> CaptureTarget {
