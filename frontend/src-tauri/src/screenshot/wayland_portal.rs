@@ -488,9 +488,13 @@ fn run_pipewire_loop(
         .state_changed({
             let frames = Arc::clone(&frames);
             move |_, _, _, new| {
-                if let StreamState::Error(message) = new {
-                    if let Ok(mut frames) = frames.lock() {
+                if let Ok(mut frames) = frames.lock() {
+                    if let StreamState::Error(message) = new {
                         frames.error = Some(format!("PipeWire stream error: {message}"));
+                    } else if !matches!(new, StreamState::Streaming) {
+                        // A paused or disconnected producer must not keep extending the
+                        // last visible window image as if sharing were still active.
+                        frames.latest = None;
                     }
                 }
             }
