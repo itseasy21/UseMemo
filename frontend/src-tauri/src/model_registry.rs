@@ -477,6 +477,10 @@ fn slm_file_for_repo(repo: &str, default_pro: bool) -> ModelFile {
 /// SHA-256; an unpinned artifact cannot be represented, so a download either
 /// matches the publisher bytes exactly or fails. Recommendation follows the
 /// hardware tier, not repo equality.
+fn artifact_supported_on_platform(artifact: &ModelArtifact) -> bool {
+    artifact.role != ModelRole::SlideOcr || cfg!(target_os = "linux")
+}
+
 pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<ModelArtifact> {
     if let Some(custom) = registry.artifacts.as_ref().filter(|list| !list.is_empty()) {
         return custom
@@ -492,6 +496,7 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                 };
                 art
             })
+            .filter(artifact_supported_on_platform)
             .collect();
     }
 
@@ -584,6 +589,9 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
             accelerator: slm_accel.into(),
         },
     ]
+    .into_iter()
+    .filter(artifact_supported_on_platform)
+    .collect()
 }
 
 pub fn recommended_artifacts(
