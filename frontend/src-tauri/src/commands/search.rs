@@ -687,6 +687,7 @@ mod tests {
             )),
             embedding_worker: tokio::sync::Mutex::new(None),
             capture_lease: crate::screenshot::policy::CaptureLease::new(),
+            backup_lock: tokio::sync::Mutex::new(()),
             recording: tokio::sync::Mutex::new(None),
             is_recording: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             transcribing: tokio::sync::Mutex::new(()),
