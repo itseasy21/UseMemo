@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use memo_litert_bridge::WorkerClient;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::error::{AppError, AppResult};
 use crate::model_registry::{catalog, ModelArtifact, ModelRole};
@@ -171,6 +171,38 @@ pub(crate) async fn spawn_embedding_worker(
         .await
         .map_err(|error| AppError::Synthesis(error.to_string()))?;
     Ok(client)
+}
+
+pub(crate) fn spawn_embedding_index_backfill(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let Some(artifact) = embedding_artifact(&state) else {
+            return;
+        };
+        let mut guard = state.embedding_worker.lock().await;
+        if guard
+            .as_ref()
+            .is_some_and(|(model_id, _)| model_id != &artifact.id)
+        {
+            if let Some((_, client)) = guard.take() {
+                let _ = client.shutdown().await;
+            }
+        }
+        if guard.is_none() {
+            match spawn_embedding_worker(&state, &artifact).await {
+                Ok(client) => *guard = Some((artifact.id.clone(), client)),
+                Err(error) => {
+                    tracing::warn!(error = %error, "semantic search indexing worker failed to start");
+                    return;
+                }
+            }
+        }
+        let client = &mut guard.as_mut().expect("embedding worker initialized").1;
+        if let Err(error) = ensure_embedding_index(&state, &artifact, client).await {
+            tracing::warn!(error = %error, "semantic search indexing pass failed");
+        }
+    });
 }
 
 fn decode_embedding(bytes: &[u8], dimensions: i64) -> Option<Vec<f32>> {

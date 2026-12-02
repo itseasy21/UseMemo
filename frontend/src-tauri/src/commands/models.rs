@@ -246,6 +246,10 @@ pub async fn download_model(
         reports.push(report);
     }
 
+    if artifact.role == ModelRole::SearchEmbedding {
+        super::search::spawn_embedding_index_backfill(&app);
+    }
+
     if matches!(artifact.role, ModelRole::Slm | ModelRole::ProSlm) {
         let engine_id = state.refresh_synthesis_engine(Some(&artifact.id)).await;
         tracing::info!(
