@@ -86,6 +86,7 @@ pub fn run() {
             commands::call_detection::reset_call_detection_apps,
             commands::diagnostics::get_diagnostics_summary,
             commands::diagnostics::export_diagnostics,
+            commands::diagnostics::run_system_check,
             commands::meetings::create_meeting,
             commands::meetings::update_meeting,
             commands::meetings::list_meetings,
