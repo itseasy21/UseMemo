@@ -12,7 +12,7 @@ use std::io::{self, BufReader, BufWriter, Write};
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
-use llama_cpp_2::context::params::{LlamaContextParams, LlamaPoolingType};
+use llama_cpp_2::context::params::LlamaContextParams;
 use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::params::LlamaModelParams;
@@ -392,8 +392,7 @@ fn run_embedding(
             .with_n_ubatch(512)
             .with_n_threads(threads)
             .with_n_threads_batch(threads)
-            .with_embeddings(true)
-            .with_pooling_type(LlamaPoolingType::Mean);
+            .with_embeddings(true);
         let mut ctx = loaded
             .model
             .new_context(backend, ctx_params)

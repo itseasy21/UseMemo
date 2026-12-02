@@ -185,9 +185,9 @@ fn decode_embedding(bytes: &[u8], dimensions: i64) -> Option<Vec<f32>> {
 
 fn semantic_min_cosine(model_id: &str) -> f32 {
     if model_id.starts_with("multilingual-e5") {
-        0.78
+        0.76
     } else {
-        0.55
+        0.50
     }
 }
 
