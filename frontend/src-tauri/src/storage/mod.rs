@@ -292,6 +292,43 @@ pub struct VaultCounts {
     pub folders: i64,
 }
 
+pub(crate) fn remap_media_path(
+    raw: &str,
+    old_media_dir: &str,
+    new_media_dir: &Path,
+) -> Option<String> {
+    let old_root = old_media_dir.trim_end_matches(['/', '\\']);
+    if old_root.is_empty() || !raw.starts_with(old_root) {
+        return None;
+    }
+    let suffix = &raw[old_root.len()..];
+    if let Some(first) = suffix.chars().next() {
+        if first != '/' && first != '\\' {
+            return None;
+        }
+    }
+    let relative = suffix.trim_start_matches(['/', '\\']);
+    if relative.is_empty() {
+        return None;
+    }
+    let normalized = if old_root.contains('\\') {
+        relative.replace('\\', "/")
+    } else {
+        relative.to_string()
+    };
+    let mut target = new_media_dir.to_path_buf();
+    for component in normalized
+        .split('/')
+        .filter(|component| !component.is_empty())
+    {
+        if component == "." || component == ".." {
+            return None;
+        }
+        target.push(component);
+    }
+    Some(target.to_string_lossy().into_owned())
+}
+
 #[derive(Debug, Clone)]
 pub struct Database {
     pool: SqlitePool,
@@ -399,21 +436,44 @@ impl Database {
         old_media_dir: &str,
         new_media_dir: &Path,
     ) -> AppResult<()> {
-        let new_media_dir = new_media_dir.to_string_lossy();
-        if old_media_dir == new_media_dir {
+        if old_media_dir == new_media_dir.to_string_lossy() {
             return Ok(());
         }
         let _guard = self.write_lock.lock().await;
-        for statement in [
-            "UPDATE meetings SET audio_file_path = replace(audio_file_path, ?1, ?2) WHERE audio_file_path IS NOT NULL",
-            "UPDATE meetings SET system_audio_file_path = replace(system_audio_file_path, ?1, ?2) WHERE system_audio_file_path IS NOT NULL",
-            "UPDATE screenshots SET file_path = replace(file_path, ?1, ?2)",
-        ] {
-            sqlx::query(statement)
-                .bind(old_media_dir)
-                .bind(new_media_dir.as_ref())
+        let meetings: Vec<(String, Option<String>, Option<String>)> =
+            sqlx::query_as("SELECT id, audio_file_path, system_audio_file_path FROM meetings")
+                .fetch_all(&self.pool)
+                .await?;
+        for (id, microphone, system) in meetings {
+            let rewritten_microphone = microphone
+                .as_deref()
+                .and_then(|path| remap_media_path(path, old_media_dir, new_media_dir));
+            let rewritten_system = system
+                .as_deref()
+                .and_then(|path| remap_media_path(path, old_media_dir, new_media_dir));
+            if rewritten_microphone.is_some() || rewritten_system.is_some() {
+                sqlx::query(
+                    "UPDATE meetings SET audio_file_path = ?1, system_audio_file_path = ?2 WHERE id = ?3",
+                )
+                .bind(rewritten_microphone.or(microphone))
+                .bind(rewritten_system.or(system))
+                .bind(id)
                 .execute(&self.pool)
                 .await?;
+            }
+        }
+        let screenshots: Vec<(String, String)> =
+            sqlx::query_as("SELECT id, file_path FROM screenshots")
+                .fetch_all(&self.pool)
+                .await?;
+        for (id, path) in screenshots {
+            if let Some(rewritten) = remap_media_path(&path, old_media_dir, new_media_dir) {
+                sqlx::query("UPDATE screenshots SET file_path = ?1 WHERE id = ?2")
+                    .bind(rewritten)
+                    .bind(id)
+                    .execute(&self.pool)
+                    .await?;
+            }
         }
         Ok(())
     }
