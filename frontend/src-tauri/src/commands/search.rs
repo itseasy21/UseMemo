@@ -671,7 +671,7 @@ mod tests {
             db,
             models: crate::models::ModelDownloader::new(
                 "https://huggingface.co",
-                &temp.path().join("models"),
+                temp.path().join("models"),
             )
             .unwrap(),
             hardware: crate::model_registry::HardwareProfile::detect(),
