@@ -206,7 +206,9 @@ pub async fn list_encrypted_backups(
         if directory.is_dir() {
             for entry in fs::read_dir(directory)? {
                 let entry = entry?;
-                let filename = entry.file_name().to_string_lossy().into_owned();
+                let Some(filename) = entry.file_name().to_str().map(str::to_owned) else {
+                    continue;
+                };
                 if !filename.ends_with(".age") || !entry.file_type()?.is_file() {
                     continue;
                 }
