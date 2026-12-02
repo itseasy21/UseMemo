@@ -487,16 +487,17 @@ mod tests {
             eprintln!("skipping real synthesis verification test: model file is missing");
             return;
         }
+        let filename = model_path
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
         let artifact = ModelArtifact {
             id: "verification-qwen".into(),
             role: ModelRole::Slm,
-            repo: ".".into(),
+            repo: "test/qwen".into(),
             files: vec![ModelFile {
-                filename: model_path
-                    .file_name()
-                    .unwrap()
-                    .to_string_lossy()
-                    .into_owned(),
+                filename: filename.clone(),
                 size_bytes: model_path.metadata().unwrap().len(),
                 sha256: "0".repeat(64),
             }],
@@ -505,9 +506,16 @@ mod tests {
             recommended: false,
             accelerator: "cpu".into(),
         };
-        let models_dir = model_path.parent().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let models_dir = temp.path().join("models");
+        let model_dir = models_dir.join("test/qwen");
+        std::fs::create_dir_all(&model_dir).unwrap();
+        let staged_model = model_dir.join(filename);
+        if std::fs::hard_link(model_path, &staged_model).is_err() {
+            std::fs::copy(model_path, &staged_model).unwrap();
+        }
         let hardware = HardwareProfile::with_ram(16 * crate::model_registry::GIB);
-        smoke_test_slm_artifact(&artifact, models_dir, &hardware)
+        smoke_test_slm_artifact(&artifact, &models_dir, &hardware)
             .await
             .unwrap();
     }
