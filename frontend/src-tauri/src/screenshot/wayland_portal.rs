@@ -318,7 +318,10 @@ impl PortalClient {
         let session_handle = response.get("session_handle").ok_or_else(|| {
             AppError::Capture("portal response did not include a session handle".into())
         })?;
-        OwnedObjectPath::try_from(session_handle.clone()).map_err(portal_error)
+        // The portal specification documents this value as an object path, but
+        // the response carries it as a string for backwards compatibility.
+        let session_handle = String::try_from(session_handle.clone()).map_err(portal_error)?;
+        OwnedObjectPath::try_from(session_handle).map_err(portal_error)
     }
 
     fn select_sources(
