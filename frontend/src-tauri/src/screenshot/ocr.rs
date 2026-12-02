@@ -11,6 +11,8 @@ pub trait OcrEngine: Send + Sync {
     fn engine_id(&self) -> &str;
     fn recognize_rgba(&self, width: u32, height: u32, rgba: &[u8]) -> AppResult<String>;
 
+    fn reset(&self) {}
+
     fn recognize_file(&self, path: &Path) -> AppResult<String> {
         let img = image::open(path)?.to_rgba8();
         self.recognize_rgba(img.width(), img.height(), img.as_raw())
@@ -212,6 +214,12 @@ mod linux_ocrs {
     impl OcrEngine for LinuxOcrs {
         fn engine_id(&self) -> &str {
             "ocrs-linux"
+        }
+
+        fn reset(&self) {
+            if let Ok(mut guard) = self.engine.lock() {
+                *guard = None;
+            }
         }
 
         fn recognize_rgba(&self, width: u32, height: u32, rgba: &[u8]) -> AppResult<String> {

@@ -280,7 +280,10 @@ pub async fn delete_model(state: State<'_, AppState>, artifact_id: String) -> Ap
                 "refreshed synthesis engine after deleting model"
             );
         }
-        ModelRole::DiarizationSegmentation | ModelRole::SpeakerEmbedding | ModelRole::SlideOcr => {}
+        ModelRole::SlideOcr => {
+            state.ocr.read().await.reset();
+        }
+        ModelRole::DiarizationSegmentation | ModelRole::SpeakerEmbedding => {}
     }
 
     Ok(removed)
