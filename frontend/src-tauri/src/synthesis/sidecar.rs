@@ -162,6 +162,99 @@ impl SidecarEngine {
     }
 }
 
+const REASONING_OPEN: &str = "<think>";
+const REASONING_CLOSE: &str = "</think>";
+
+fn partial_suffix_len(value: &str, needle: &str) -> usize {
+    let max = value.len().min(needle.len().saturating_sub(1));
+    (1..=max)
+        .rev()
+        .find(|len| value.ends_with(&needle[..*len]))
+        .unwrap_or(0)
+}
+
+#[derive(Default, PartialEq)]
+enum ReasoningFilterState {
+    #[default]
+    Deciding,
+    InReasoning,
+    Visible,
+}
+
+/// Suppresses a reasoning scratchpad only when it opens the model output.
+/// Later `<think>` text is passed through because it can be quoted meeting
+/// content rather than model scratchpad markup.
+struct ReasoningStreamFilter {
+    pending: String,
+    state: ReasoningFilterState,
+}
+
+impl Default for ReasoningStreamFilter {
+    fn default() -> Self {
+        Self {
+            pending: String::new(),
+            state: ReasoningFilterState::Deciding,
+        }
+    }
+}
+
+impl ReasoningStreamFilter {
+    fn push(&mut self, delta: &str) -> String {
+        if self.state == ReasoningFilterState::Visible {
+            return delta.to_string();
+        }
+
+        self.pending.push_str(delta);
+        let mut visible = String::new();
+        loop {
+            match self.state {
+                ReasoningFilterState::InReasoning => {
+                    if let Some(pos) = self.pending.find(REASONING_CLOSE) {
+                        self.pending.drain(..pos + REASONING_CLOSE.len());
+                        self.state = ReasoningFilterState::Visible;
+                        continue;
+                    }
+                    let keep = partial_suffix_len(&self.pending, REASONING_CLOSE);
+                    let end = self.pending.len() - keep;
+                    self.pending.drain(..end);
+                    break;
+                }
+                ReasoningFilterState::Visible => {
+                    visible.push_str(&self.pending);
+                    self.pending.clear();
+                    break;
+                }
+                ReasoningFilterState::Deciding => {
+                    let content = self.pending.trim_start();
+                    if content.is_empty()
+                        || (content.len() < REASONING_OPEN.len()
+                            && REASONING_OPEN.starts_with(content))
+                    {
+                        break;
+                    }
+
+                    if content.starts_with(REASONING_OPEN) {
+                        let leading = self.pending.len() - content.len();
+                        self.pending.drain(..leading + REASONING_OPEN.len());
+                        self.state = ReasoningFilterState::InReasoning;
+                    } else {
+                        self.state = ReasoningFilterState::Visible;
+                    }
+                }
+            }
+        }
+        visible
+    }
+
+    fn finish(mut self) -> String {
+        if self.state == ReasoningFilterState::InReasoning {
+            String::new()
+        } else {
+            std::mem::take(&mut self.pending)
+        }
+    }
+}
+
 #[async_trait]
 impl SynthesisEngine for SidecarEngine {
     fn engine_id(&self) -> &str {
@@ -194,6 +287,8 @@ impl SynthesisEngine for SidecarEngine {
         let client = guard
             .as_mut()
             .ok_or_else(|| AppError::Synthesis("worker client was not initialized".into()))?;
+        let mut filter = ReasoningStreamFilter::default();
+        let mut visible_output = String::new();
         let result = client
             .generate_with_grammar(
                 &request.system,
@@ -203,10 +298,21 @@ impl SynthesisEngine for SidecarEngine {
                 request.top_k,
                 request.max_output_tokens,
                 request.grammar,
-                |delta| on_token(delta),
+                |delta| {
+                    let visible = filter.push(delta);
+                    if !visible.is_empty() {
+                        visible_output.push_str(&visible);
+                        on_token(&visible);
+                    }
+                },
             )
             .await;
 
+        let tail = filter.finish();
+        if !tail.is_empty() {
+            visible_output.push_str(&tail);
+            on_token(&tail);
+        }
         *self.last_activity.lock().await = Instant::now();
 
         if result.is_err() {
@@ -215,7 +321,9 @@ impl SynthesisEngine for SidecarEngine {
                 let _ = dead.kill().await;
             }
         }
-        result.map_err(|error| AppError::Synthesis(error.to_string()))
+        result
+            .map(|_| visible_output)
+            .map_err(|error| AppError::Synthesis(error.to_string()))
     }
 }
 
@@ -386,6 +494,47 @@ pub fn sidecar_for_model(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reasoning_stream_filter_hides_split_scratchpad_tokens() {
+        let mut filter = ReasoningStreamFilter::default();
+        let mut visible = String::new();
+        for delta in ["<th", "ink>secret", " chain</th", "ink>", "answer"] {
+            visible.push_str(&filter.push(delta));
+        }
+        visible.push_str(&filter.finish());
+        assert_eq!(visible, "answer");
+    }
+
+    #[test]
+    fn reasoning_stream_filter_preserves_normal_text() {
+        let mut filter = ReasoningStreamFilter::default();
+        let mut visible = filter.push("plain answer");
+        visible.push_str(&filter.finish());
+        assert_eq!(visible, "plain answer");
+    }
+
+    #[test]
+    fn reasoning_stream_filter_preserves_literal_tags_after_output_starts() {
+        let mut filter = ReasoningStreamFilter::default();
+        let mut visible = String::new();
+        for delta in ["The note quotes ", "<think>", "literally", "</think>", "."] {
+            visible.push_str(&filter.push(delta));
+        }
+        visible.push_str(&filter.finish());
+        assert_eq!(visible, "The note quotes <think>literally</think>.");
+    }
+
+    #[test]
+    fn reasoning_stream_filter_preserves_unmatched_literal_tag_after_output_starts() {
+        let mut filter = ReasoningStreamFilter::default();
+        let mut visible = String::new();
+        for delta in ["JSON example: ", "<think>", " remains text"] {
+            visible.push_str(&filter.push(delta));
+        }
+        visible.push_str(&filter.finish());
+        assert_eq!(visible, "JSON example: <think> remains text");
+    }
 
     #[test]
     fn cpu_preference_wins_over_metal() {
