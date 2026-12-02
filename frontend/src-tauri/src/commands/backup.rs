@@ -454,7 +454,10 @@ mod tests {
             Path::new("/home/ada/usememo/media"),
         )
         .unwrap();
-        assert_eq!(rewritten, "/home/ada/usememo/media/nested/audio.wav");
+        let expected = Path::new("/home/ada/usememo/media")
+            .join("nested")
+            .join("audio.wav");
+        assert_eq!(rewritten, expected.to_string_lossy());
         assert!(crate::storage::remap_media_path(
             "C:\\Users\\Ada\\UseMemo\\media2\\audio.wav",
             "C:\\Users\\Ada\\UseMemo\\media",
