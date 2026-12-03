@@ -491,6 +491,21 @@ pub fn ocrs_text_recognition() -> ModelFile {
     }
 }
 
+fn slm_file_for_repo(repo: &str, default_pro: bool) -> ModelFile {
+    match repo {
+        "bartowski/google_gemma-3-4b-it-GGUF" => gemma3_4b_gguf(),
+        "bartowski/Qwen_Qwen3-4B-GGUF" => qwen3_4b_gguf(),
+        "Qwen/Qwen2.5-3B-Instruct-GGUF" => qwen25_3b_gguf(),
+        "unsloth/Qwen3.5-4B-GGUF" => qwen35_4b_gguf(),
+        "unsloth/gemma-4-E2B-it-GGUF" => gemma4_e2b_gguf(),
+        "unsloth/gemma-4-E4B-it-GGUF" => gemma4_e4b_gguf(),
+        "LiquidAI/LFM2.5-1.2B-Instruct-GGUF" => lfm25_1_2b_gguf(),
+        "LiquidAI/LFM2.5-2.6B-GGUF" => lfm25_2_6b_gguf(),
+        _ if default_pro => gemma4_e4b_gguf(),
+        _ => qwen35_4b_gguf(),
+    }
+}
+
 /// Full catalog for the model hub. Every file pins the publisher's size and
 /// SHA-256; an unpinned artifact cannot be represented, so a download either
 /// matches the publisher bytes exactly or fails. Recommendation follows the
@@ -603,6 +618,17 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
             accelerator: "ocrs · CPU SIMD".into(),
         },
         ModelArtifact {
+            id: "qwen3.5-4b".into(),
+            role: ModelRole::Slm,
+            repo: registry.default_slm_repo.clone(),
+            files: vec![slm_file_for_repo(&registry.default_slm_repo, false)],
+            description:
+                "Configured GGUF fallback for platforms or brand profiles without LiteRT-LM support".into(),
+            min_ram_gb: 8,
+            recommended: !litert_lm_supported_on_platform(),
+            accelerator: slm_accel.into(),
+        },
+        ModelArtifact {
             id: "gemma-4-e2b-litert".into(),
             role: ModelRole::Slm,
             repo: "litert-community/gemma-4-E2B-it-litert-lm".into(),
@@ -660,6 +686,16 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
         },
     ]
     .into_iter()
+    .filter(|artifact| {
+        let configured_gguf = registry.default_slm_repo != "unsloth/Qwen3.5-4B-GGUF";
+        if artifact.id == "qwen3.5-4b" {
+            return configured_gguf || !litert_lm_supported_on_platform();
+        }
+        if artifact.id == "gemma-4-e2b-litert" || artifact.id == "gemma-4-e4b-litert" {
+            return !configured_gguf;
+        }
+        true
+    })
     .filter(artifact_supported_on_platform)
     .collect()
 }
