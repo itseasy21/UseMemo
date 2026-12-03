@@ -3144,7 +3144,7 @@ dependencies = [
 
 [[package]]
 name = "memo-audio-capture"
-version = "0.1.27"
+version = "0.1.28"
 dependencies = [
  "alsa",
  "cpal",
@@ -3155,11 +3155,11 @@ dependencies = [
 
 [[package]]
 name = "memo-diarize"
-version = "0.1.27"
+version = "0.1.28"
 
 [[package]]
 name = "memo-litert-bridge"
-version = "0.1.27"
+version = "0.1.28"
 dependencies = [
  "serde",
  "serde_json",
@@ -3169,7 +3169,7 @@ dependencies = [
 
 [[package]]
 name = "memo-litert-lm-worker"
-version = "0.1.27"
+version = "0.1.28"
 dependencies = [
  "libloading 0.8.9",
  "memo-litert-bridge",
@@ -3179,7 +3179,7 @@ dependencies = [
 
 [[package]]
 name = "memo-llama-worker"
-version = "0.1.27"
+version = "0.1.28"
 dependencies = [
  "llama-cpp-2",
  "memo-litert-bridge",
@@ -3189,7 +3189,7 @@ dependencies = [
 
 [[package]]
 name = "memo-mobile-audio"
-version = "0.1.27"
+version = "0.1.28"
 dependencies = [
  "serde",
  "serde_json",
@@ -6734,7 +6734,7 @@ dependencies = [
 
 [[package]]
 name = "use-memo"
-version = "0.1.27"
+version = "0.1.28"
 dependencies = [
  "age",
  "async-trait",
