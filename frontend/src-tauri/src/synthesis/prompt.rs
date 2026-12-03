@@ -121,6 +121,7 @@ pub fn build_reduce_request_for_text(
 The supplied context document contains grounded candidate facts already extracted from the full meeting, not the raw transcript. \
 Write the final meeting brief by synthesizing across those candidates. Combine duplicates and related facts, remove low-value fragments, and preserve every evidence ID you use exactly. \
 Do not copy candidate wording when a clearer abstractive statement is possible. Keep only the strongest summary points, true decisions, and concrete action items. \
+Never drop a distinct decision or action item merely to make the brief shorter. When merging duplicate or closely related decisions/action items, include the union of all their evidence IDs. \
 Do not place evidence IDs inside the content string; put them only in evidenceIds.",
     );
     SynthesisRequest {

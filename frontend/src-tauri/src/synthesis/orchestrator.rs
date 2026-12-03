@@ -8,7 +8,7 @@ use crate::error::AppResult;
 use super::context::SynthesisContext;
 use super::parse::parse_synthesis;
 use super::prompt::{build_reduce_request_for_text, build_request_for_text};
-use super::types::{SynthesisRequest, VerificationReport, VerifiedSynthesis};
+use super::types::{SynthesisRequest, VerificationReport, VerifiedSynthesis, ITEM_SUMMARY};
 use super::verifier::verify_with_brand;
 
 /// Maximum context bytes (~11k tokens) sent in a single inference window before
@@ -38,6 +38,51 @@ pub trait SynthesisEngine: Send + Sync {
     ) -> AppResult<String> {
         self.generate(request).await
     }
+}
+
+fn renumber_items(items: &mut [super::types::SynthesisItemDraft]) {
+    let mut next_orders = std::collections::BTreeMap::<String, i64>::new();
+    for item in items {
+        let order = next_orders.entry(item.item_type.clone()).or_insert(0);
+        item.sort_order = *order;
+        *order += 1;
+    }
+}
+
+/// Reduction may compress aggressively, but it must not erase verified
+/// decisions or follow-up work. Restore any non-summary candidate whose
+/// evidence is not fully represented by the reduced item of the same section.
+fn preserve_actionable_items(
+    extracted: &[super::types::SynthesisItemDraft],
+    reduced: Vec<super::types::SynthesisItemDraft>,
+) -> Vec<super::types::SynthesisItemDraft> {
+    let mut merged = reduced;
+    let mut covered = BTreeSet::<(String, String)>::new();
+    for item in &merged {
+        for evidence in &item.evidence_refs {
+            covered.insert((item.item_type.clone(), evidence.clone()));
+        }
+    }
+
+    for item in extracted {
+        if item.item_type == ITEM_SUMMARY {
+            continue;
+        }
+        let fully_covered = !item.evidence_refs.is_empty()
+            && item
+                .evidence_refs
+                .iter()
+                .all(|evidence| covered.contains(&(item.item_type.clone(), evidence.clone())));
+        if fully_covered {
+            continue;
+        }
+        for evidence in &item.evidence_refs {
+            covered.insert((item.item_type.clone(), evidence.clone()));
+        }
+        merged.push(item.clone());
+    }
+    renumber_items(&mut merged);
+    merged
 }
 
 /// Full pipeline: deterministic prompt -> local engine -> strict JSON parse ->
@@ -97,10 +142,12 @@ pub async fn synthesize_streaming(
                     Ok(parsed) => {
                         let reduced = verify_with_brand(Some(brand), parsed, &context.index);
                         if !reduced.items.is_empty() {
+                            let preserved =
+                                preserve_actionable_items(&combined_items, reduced.items);
                             combined_report.merge(&reduced.report);
-                            combined_report.kept_items = reduced.items.len();
+                            combined_report.kept_items = preserved.len();
                             return Ok(VerifiedSynthesis {
-                                items: reduced.items,
+                                items: preserved,
                                 report: combined_report,
                             });
                         }
@@ -218,7 +265,7 @@ mod tests {
             if request.user.contains("second unique decision") {
                 return Ok(r#"{"summary":[{"content":"Second window fact.","evidenceIds":["T-00:40"]}],"decisions":[],"actionItems":[]}"#.into());
             }
-            Ok(r#"{"summary":[{"content":"First window fact.","evidenceIds":["T-00:40"]}],"decisions":[],"actionItems":[]}"#.into())
+            Ok(r#"{"summary":[{"content":"First window fact.","evidenceIds":["T-00:40"]}],"decisions":[],"actionItems":[{"content":"Book the launch room","evidenceIds":["T-00:40"]}]}"#.into())
         }
     }
 
@@ -244,6 +291,8 @@ mod tests {
             verified.summary()[0].content,
             "Reduced abstractive meeting brief."
         );
+        assert_eq!(verified.action_items().len(), 1);
+        assert_eq!(verified.action_items()[0].content, "Book the launch room");
     }
 
     #[tokio::test]
