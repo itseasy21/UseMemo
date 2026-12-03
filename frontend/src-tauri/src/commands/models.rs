@@ -455,6 +455,13 @@ pub async fn download_model(
         super::search::spawn_embedding_index_backfill(&app);
     }
 
+    if matches!(artifact.role, ModelRole::Asr | ModelRole::FallbackAsr) {
+        let mut cached = state.asr.lock().await;
+        if cached.as_ref().is_some_and(|c| c.model_id == artifact.id) {
+            *cached = None;
+        }
+    }
+
     if matches!(artifact.role, ModelRole::Slm | ModelRole::ProSlm) {
         let engine_id = state.refresh_synthesis_engine(Some(&artifact.id)).await;
         tracing::info!(
