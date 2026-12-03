@@ -111,6 +111,13 @@ const FRIENDLY_NAMES: Record<
     summary: "Compact local OCR for extracting text from meeting slides and shared screens. 12 MB.",
     badge: "Linux",
   },
+  "gemma-4-e2b-litert": {
+    title: "Gemma 4 E2B LiteRT",
+    subtitle: "Fast efficient summaries and chat",
+    summary:
+      "Runs on Google's LiteRT-LM runtime for lower CPU use, fast GPU acceleration, and grounded meeting answers.",
+    badge: "Recommended",
+  },
   "gemma-4-e4b-it": {
     title: "Gemma 4 E4B",
     subtitle: "Best-quality summaries and chat",
@@ -139,7 +146,8 @@ const DISPLAY_ORDER: Record<string, number> = {
   "whisper-large-v3-turbo": 3,
   "ocrs-text": 5,
   "qwen3.5-4b": 10,
-  "gemma-4-e4b-it": 11,
+  "gemma-4-e2b-litert": 11,
+  "gemma-4-e4b-it": 12,
   "multilingual-e5-small": 20,
   "bge-small-en": 21,
 };

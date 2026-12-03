@@ -81,6 +81,8 @@ function modelName(id: string) {
       return "Parakeet English";
     case "qwen3.5-4b":
       return "Qwen 3.5";
+    case "gemma-4-e2b-litert":
+      return "Gemma 4 LiteRT";
     case "gemma-4-e4b-it":
       return "Gemma 4";
     default:
@@ -98,6 +100,8 @@ function modelNote(id: string) {
       return "Fastest English transcription with punctuation.";
     case "qwen3.5-4b":
       return "Fast summaries and transcript chat on everyday hardware.";
+    case "gemma-4-e2b-litert":
+      return "Efficient high-quality summaries with lower CPU use.";
     case "gemma-4-e4b-it":
       return "Higher-quality reasoning for complex meetings.";
     default:
@@ -212,7 +216,7 @@ export function OnboardingWizard() {
   }, [hub]);
 
   const slmModels = useMemo<SetupModel[]>(() => {
-    const order = ["qwen3.5-4b", "gemma-4-e4b-it"];
+    const order = ["qwen3.5-4b", "gemma-4-e2b-litert", "gemma-4-e4b-it"];
     return (hub?.models ?? demoEntries())
       .filter((entry) => entry.artifact.role === "slm" || entry.artifact.role === "pro_slm")
       .map((entry) => ({
