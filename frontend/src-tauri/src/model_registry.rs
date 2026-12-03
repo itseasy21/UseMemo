@@ -566,6 +566,11 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
     } else {
         "llama.cpp · CPU SIMD"
     };
+    let litert_accel = if hardware.metal || (hardware.vulkan && hardware.gpu_backend == "vulkan") {
+        "LiteRT-LM · GPU / XNNPACK CPU"
+    } else {
+        "LiteRT-LM · XNNPACK CPU"
+    };
     let high_tier = hardware.tier == HardwareTier::High;
 
     vec![
@@ -638,11 +643,7 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                     .into(),
             min_ram_gb: 8,
             recommended: true,
-            accelerator: if hardware.vulkan {
-                "LiteRT-LM · GPU / XNNPACK CPU".into()
-            } else {
-                "LiteRT-LM · XNNPACK CPU".into()
-            },
+            accelerator: litert_accel.into(),
         },
         ModelArtifact {
             id: "gemma-4-e4b-litert".into(),
@@ -654,11 +655,7 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                     .into(),
             min_ram_gb: 16,
             recommended: false,
-            accelerator: if hardware.vulkan {
-                "LiteRT-LM · GPU / XNNPACK CPU".into()
-            } else {
-                "LiteRT-LM · XNNPACK CPU".into()
-            },
+            accelerator: litert_accel.into(),
         },
         ModelArtifact {
             id: "multilingual-e5-small".into(),
@@ -943,6 +940,22 @@ mod tests {
             "qwen3.5-4b"
         };
         assert!(ids.contains(&expected_slm));
+    }
+
+    #[test]
+    fn litert_cards_report_gpu_when_metal_is_available() {
+        if !litert_lm_supported_on_platform() {
+            return;
+        }
+        let mut hardware = HardwareProfile::with_ram(16 * GIB);
+        hardware.metal = true;
+        hardware.gpu_backend = "metal".into();
+        let items = catalog(&registry(), &hardware);
+        let litert = items
+            .iter()
+            .find(|artifact| artifact.id == "gemma-4-e2b-litert")
+            .expect("LiteRT artifact");
+        assert_eq!(litert.accelerator, "LiteRT-LM · GPU / XNNPACK CPU");
     }
 
     #[test]
