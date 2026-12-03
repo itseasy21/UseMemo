@@ -1,4 +1,3 @@
-
 fn presentation_ocr_text(text: &str) -> Option<String> {
     let trimmed = text.trim();
     let words: Vec<&str> = trimmed
@@ -6,9 +5,11 @@ fn presentation_ocr_text(text: &str) -> Option<String> {
         .filter(|word| word.chars().any(|ch| ch.is_alphanumeric()))
         .collect();
     let meaningful_chars = trimmed.chars().filter(|ch| ch.is_alphanumeric()).count();
-    let long_words = words.iter().filter(|word| word.chars().count() >= 5).count();
-    (meaningful_chars >= 80 && words.len() >= 12 && long_words >= 4)
-        .then(|| trimmed.to_string())
+    let long_words = words
+        .iter()
+        .filter(|word| word.chars().count() >= 5)
+        .count();
+    (meaningful_chars >= 80 && words.len() >= 12 && long_words >= 4).then(|| trimmed.to_string())
 }
 
 use std::path::PathBuf;
