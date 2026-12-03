@@ -114,6 +114,7 @@ fn presentation_label(id: &str, description: Option<&str>) -> String {
     id.into()
 }
 
+#[cfg(target_os = "linux")]
 fn alsa_device_number(id: &str) -> Option<&str> {
     let start = id.find("DEV=")? + "DEV=".len();
     let rest = &id[start..];
@@ -122,6 +123,7 @@ fn alsa_device_number(id: &str) -> Option<&str> {
     (!number.is_empty()).then_some(number)
 }
 
+#[cfg(target_os = "linux")]
 fn linux_alsa_plugin_parts(id: &str) -> Option<(String, String, u8)> {
     let card = alsa_card_key(id)?.to_string();
     if id.starts_with("sysdefault:") {
@@ -140,6 +142,7 @@ fn linux_alsa_plugin_parts(id: &str) -> Option<(String, String, u8)> {
     Some((card, device, rank))
 }
 
+#[cfg(target_os = "linux")]
 fn collapse_duplicate_linux_plugins(devices: Vec<InputDeviceInfo>) -> Vec<InputDeviceInfo> {
     let mut best_by_input = std::collections::HashMap::<String, (usize, u8)>::new();
     for (index, device) in devices.iter().enumerate() {
@@ -213,8 +216,6 @@ pub fn list_input_device_info() -> AudioResult<Vec<InputDeviceInfo>> {
 
     #[cfg(target_os = "linux")]
     let mut devices = collapse_duplicate_linux_plugins(devices);
-    #[cfg(not(target_os = "linux"))]
-    let mut devices = devices;
 
     let mut label_counts = std::collections::HashMap::<String, usize>::new();
     for device in &devices {
@@ -625,6 +626,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn duplicate_linux_plugins_collapse_to_the_friendly_variant() {
         let devices = vec![
@@ -642,6 +644,7 @@ mod tests {
             .any(|device| device.id == "plughw:CARD=Camera,DEV=0"));
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn sysdefault_does_not_hide_distinct_numbered_inputs() {
         let devices = vec![
@@ -662,6 +665,7 @@ mod tests {
             .any(|device| device.id == "plughw:CARD=Mixer,DEV=1"));
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn unnumbered_plugin_inputs_are_not_assigned_to_device_zero() {
         let devices = vec![
@@ -672,6 +676,7 @@ mod tests {
         assert_eq!(collapsed.len(), 2);
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn sysdefault_survives_when_it_is_the_only_card_input() {
         let devices = vec![input_device("sysdefault:CARD=Camera")];
@@ -680,6 +685,7 @@ mod tests {
         assert_eq!(collapsed[0].id, "sysdefault:CARD=Camera");
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn separate_linux_hardware_inputs_are_not_collapsed() {
         let devices = vec![
