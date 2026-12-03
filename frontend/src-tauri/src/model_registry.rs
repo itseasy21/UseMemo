@@ -532,9 +532,7 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                 art.recommended = match art.id.as_str() {
                     "whisper-large-v3-turbo" => hardware.tier == HardwareTier::High,
                     "whisper-small" => hardware.tier != HardwareTier::High,
-                    "gemma-4-e2b-litert" | "gemma-4-e4b-it" => {
-                        hardware.tier == HardwareTier::High
-                    }
+                    "gemma-4-e2b-litert" | "gemma-4-e4b-it" => hardware.tier == HardwareTier::High,
                     "qwen3.5-4b" => hardware.tier != HardwareTier::High,
                     "multilingual-e5-small" => true,
                     _ => false,
