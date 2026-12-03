@@ -469,7 +469,7 @@ pub async fn download_model(
                 .into(),
         ));
     }
-    let artifact = find_artifact(&state, &artifact_id)?;
+    let artifact = find_catalog_artifact(&state, &artifact_id)?;
     let mut reports = Vec::with_capacity(artifact.files.len());
     for file in &artifact.files {
         let report = state
@@ -575,6 +575,13 @@ pub async fn delete_model(state: State<'_, AppState>, artifact_id: String) -> Ap
 pub async fn unload_models(state: State<'_, AppState>) -> AppResult<()> {
     state.unload_active_models().await;
     Ok(())
+}
+
+fn find_catalog_artifact(state: &AppState, artifact_id: &str) -> AppResult<ModelArtifact> {
+    catalog(&state.brand.manifest().model_registry, &state.hardware)
+        .into_iter()
+        .find(|artifact| artifact.id == artifact_id)
+        .ok_or_else(|| AppError::not_found(format!("model artifact {artifact_id}")))
 }
 
 fn find_artifact(state: &AppState, artifact_id: &str) -> AppResult<ModelArtifact> {
