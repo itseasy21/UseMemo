@@ -961,7 +961,10 @@ mod tests {
             .find(|artifact| artifact.id == "qwen3.5-4b")
             .expect("configured GGUF artifact");
         assert_eq!(configured.repo, "bartowski/google_gemma-3-4b-it-GGUF");
-        assert_eq!(configured.files[0].filename, "google_gemma-3-4b-it-Q4_K_M.gguf");
+        assert_eq!(
+            configured.files[0].filename,
+            "google_gemma-3-4b-it-Q4_K_M.gguf"
+        );
         assert!(!items
             .iter()
             .any(|artifact| artifact.id == "gemma-4-e2b-litert"));
