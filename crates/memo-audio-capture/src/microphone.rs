@@ -49,26 +49,120 @@ pub struct InputDeviceInfo {
     pub is_default: bool,
 }
 
-fn first_description_line(description: Option<&str>) -> Option<&str> {
-    description?
+fn clean_label_text(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .trim_matches(|ch: char| ch == ',' || ch == ';' || ch.is_whitespace())
+        .to_string()
+}
+
+fn alsa_card_key(id: &str) -> Option<&str> {
+    let start = id.find("CARD=")? + "CARD=".len();
+    let rest = &id[start..];
+    let end = rest.find(',').unwrap_or(rest.len());
+    let key = rest[..end].trim();
+    (!key.is_empty()).then_some(key)
+}
+
+#[cfg(target_os = "linux")]
+fn alsa_card_name(id: &str) -> Option<String> {
+    let key = alsa_card_key(id)?;
+    let key = std::ffi::CString::new(key).ok()?;
+    let card = alsa::card::Card::from_str(&key).ok()?;
+    card.get_name().ok().map(|name| clean_label_text(&name))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn alsa_card_name(_: &str) -> Option<String> {
+    None
+}
+
+fn generic_alsa_plugin_line(line: &str) -> bool {
+    matches!(
+        line.to_ascii_lowercase().as_str(),
+        "default audio device"
+            | "direct sample mixing device"
+            | "direct sample snooping device"
+            | "direct hardware device without any conversions"
+            | "hardware device with all software conversions"
+    )
+}
+
+fn meaningful_description_line(description: &str) -> Option<String> {
+    description
         .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
+        .map(clean_label_text)
+        .find(|line| !line.is_empty() && !generic_alsa_plugin_line(line))
 }
 
 fn presentation_label(id: &str, description: Option<&str>) -> String {
-    if let Some(desc) = first_description_line(description) {
-        if desc != id {
-            return desc.to_string();
+    match id {
+        "default" | "sysdefault" => return "System default microphone".into(),
+        "pipewire" => return "PipeWire system input".into(),
+        "pulse" => return "PulseAudio system input".into(),
+        _ => {}
+    }
+
+    let description_label = description.and_then(meaningful_description_line);
+    if let Some(label) = description_label.as_deref().filter(|label| *label != id) {
+        return label.to_string();
+    }
+    if let Some(card_name) = alsa_card_name(id).filter(|name| !name.is_empty()) {
+        return card_name;
+    }
+    id.into()
+}
+
+fn alsa_device_number(id: &str) -> Option<&str> {
+    let start = id.find("DEV=")? + "DEV=".len();
+    let rest = &id[start..];
+    let end = rest.find(',').unwrap_or(rest.len());
+    let number = rest[..end].trim();
+    (!number.is_empty()).then_some(number)
+}
+
+fn linux_alsa_plugin_rank(id: &str) -> Option<(String, u8)> {
+    let card = alsa_card_key(id)?;
+    let device = alsa_device_number(id).unwrap_or("0");
+    let group = format!("{card}:{device}");
+    let rank = if id.starts_with("sysdefault:") {
+        0
+    } else if id.starts_with("plughw:") {
+        1
+    } else if id.starts_with("dsnoop:") {
+        2
+    } else if id.starts_with("hw:") {
+        3
+    } else {
+        4
+    };
+    Some((group, rank))
+}
+
+fn collapse_duplicate_linux_plugins(devices: Vec<InputDeviceInfo>) -> Vec<InputDeviceInfo> {
+    let mut best_by_card = std::collections::HashMap::<String, (usize, u8)>::new();
+    for (index, device) in devices.iter().enumerate() {
+        if let Some((group, rank)) = linux_alsa_plugin_rank(&device.id) {
+            match best_by_card.get(&group) {
+                Some((_, existing_rank)) if *existing_rank <= rank => {}
+                _ => {
+                    best_by_card.insert(group, (index, rank));
+                }
+            }
         }
     }
-    match id {
-        "default" => "System default microphone".into(),
-        "pipewire" => "PipeWire input".into(),
-        "pulse" => "PulseAudio input".into(),
-        "sysdefault" => "System default input".into(),
-        other => other.into(),
-    }
+    devices
+        .into_iter()
+        .enumerate()
+        .filter(|(index, device)| match linux_alsa_plugin_rank(&device.id) {
+            Some((group, _)) => best_by_card
+                .get(&group)
+                .is_some_and(|(best_index, _)| best_index == index),
+            None => true,
+        })
+        .map(|(_, device)| device)
+        .collect()
 }
 
 #[cfg(target_os = "linux")]
@@ -83,9 +177,7 @@ fn alsa_descriptions() -> std::collections::HashMap<String, String> {
             continue;
         }
         if let (Some(name), Some(desc)) = (hint.name, hint.desc) {
-            if let Some(label) = first_description_line(Some(&desc)) {
-                descriptions.insert(name, label.to_string());
-            }
+            descriptions.insert(name, desc);
         }
     }
     descriptions
@@ -113,6 +205,11 @@ pub fn list_input_device_info() -> AudioResult<Vec<InputDeviceInfo>> {
         });
     }
 
+    #[cfg(target_os = "linux")]
+    let mut devices = collapse_duplicate_linux_plugins(devices);
+    #[cfg(not(target_os = "linux"))]
+    let mut devices = devices;
+
     let mut label_counts = std::collections::HashMap::<String, usize>::new();
     for device in &devices {
         *label_counts.entry(device.label.clone()).or_default() += 1;
@@ -124,7 +221,8 @@ pub fn list_input_device_info() -> AudioResult<Vec<InputDeviceInfo>> {
             .unwrap_or(0)
             > 1
         {
-            device.label = format!("{} ({})", device.label, device.id);
+            let suffix = alsa_card_key(&device.id).unwrap_or(device.id.as_str());
+            device.label = format!("{} ({})", device.label, suffix);
         }
     }
     Ok(devices)
@@ -468,6 +566,80 @@ fn sanitize(sample: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn input_device(id: &str) -> InputDeviceInfo {
+        InputDeviceInfo {
+            id: id.into(),
+            label: "USB Audio".into(),
+            is_default: false,
+        }
+    }
+
+    #[test]
+    fn linux_virtual_devices_get_simple_labels() {
+        assert_eq!(
+            presentation_label(
+                "default",
+                Some("Playback/recording through the PulseAudio sound server")
+            ),
+            "System default microphone"
+        );
+        assert_eq!(
+            presentation_label("pulse", Some("PulseAudio Sound Server")),
+            "PulseAudio system input"
+        );
+        assert_eq!(
+            presentation_label("pipewire", Some("PipeWire Sound Server")),
+            "PipeWire system input"
+        );
+    }
+
+    #[test]
+    fn alsa_hardware_label_prefers_the_device_description() {
+        assert_eq!(
+            presentation_label(
+                "plughw:CARD=C930e,DEV=0",
+                Some("Logitech Webcam C930e, USB Audio\nDefault Audio Device")
+            ),
+            "Logitech Webcam C930e, USB Audio"
+        );
+    }
+
+    #[test]
+    fn generic_alsa_plugin_lines_are_not_device_names() {
+        assert_eq!(
+            meaningful_description_line("Direct sample snooping device"),
+            None
+        );
+        assert_eq!(
+            meaningful_description_line(
+                "sof-hda-dsp,\nHardware device with all software conversions"
+            ),
+            Some("sof-hda-dsp".into())
+        );
+    }
+
+    #[test]
+    fn duplicate_linux_plugins_collapse_to_the_friendly_variant() {
+        let devices = vec![
+            input_device("hw:CARD=Camera,DEV=0"),
+            input_device("plughw:CARD=Camera,DEV=0"),
+            input_device("sysdefault:CARD=Camera"),
+        ];
+        let collapsed = collapse_duplicate_linux_plugins(devices);
+        assert_eq!(collapsed.len(), 1);
+        assert_eq!(collapsed[0].id, "sysdefault:CARD=Camera");
+    }
+
+    #[test]
+    fn separate_linux_hardware_inputs_are_not_collapsed() {
+        let devices = vec![
+            input_device("plughw:CARD=Mixer,DEV=0"),
+            input_device("plughw:CARD=Mixer,DEV=1"),
+        ];
+        let collapsed = collapse_duplicate_linux_plugins(devices);
+        assert_eq!(collapsed.len(), 2);
+    }
 
     #[test]
     fn stereo_frames_average_into_mono() {
