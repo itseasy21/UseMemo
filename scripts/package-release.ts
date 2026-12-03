@@ -392,12 +392,17 @@ export function supportsLiteRtLmRuntime(platform: string, arch: string): boolean
 }
 
 export function stageLiteRtLmSidecar(root = REPO_ROOT): string[] {
-  const hostPlatform = process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux";
-  if (!supportsLiteRtLmRuntime(hostPlatform, process.arch)) {
-    console.log(`> skipping LiteRT-LM runtime: no pinned runtime for ${hostPlatform}/${process.arch}`);
+  const triple = rustHostTriple(root);
+  const rustArch = triple.split("-")[0];
+  const hostPlatform = triple.includes("apple-darwin")
+    ? "macos"
+    : triple.includes("windows")
+      ? "windows"
+      : "linux";
+  if (!supportsLiteRtLmRuntime(hostPlatform, rustArch)) {
+    console.log(`> skipping LiteRT-LM runtime: no pinned runtime for ${hostPlatform}/${rustArch}`);
     return [];
   }
-  const triple = rustHostTriple(root);
   const ext = process.platform === "win32" ? ".exe" : "";
   console.log(`> cargo build --release -p memo-litert-lm-worker (${triple})`);
   const workerBuild = spawnSync("cargo", ["build", "--release", "-p", "memo-litert-lm-worker"], {
@@ -422,10 +427,10 @@ export function stageLiteRtLmSidecar(root = REPO_ROOT): string[] {
   const workerDest = path.join(binariesDir, `litert-lm-worker-${triple}${ext}`);
   fs.copyFileSync(builtWorker, workerDest);
 
-  const runtimeExt = process.platform === "win32" ? ".exe" : "";
+  const runtimeExt = hostPlatform === "windows" ? ".exe" : "";
   const runtimeDest = path.join(binariesDir, `litert-lm-runtime-${triple}${runtimeExt}`);
   const platform = hostPlatform;
-  const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
+  const arch = rustArch;
   const pythonCommands = process.platform === "win32" ? ["python", "python3"] : ["python3", "python"];
   let extracted = false;
   for (const python of pythonCommands) {
