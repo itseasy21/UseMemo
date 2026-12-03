@@ -58,6 +58,21 @@ pub struct ModelVerificationReport {
     pub files: Vec<ModelFileVerification>,
 }
 
+fn legacy_cleanup_overlaps_catalog(
+    legacy: &ModelArtifact,
+    catalog: &[ModelArtifact],
+    models_dir: &Path,
+) -> bool {
+    legacy.files.iter().any(|legacy_file| {
+        let legacy_path = legacy.local_path(models_dir, &legacy_file.filename);
+        catalog.iter().any(|catalog_artifact| {
+            catalog_artifact.files.iter().any(|catalog_file| {
+                catalog_artifact.local_path(models_dir, &catalog_file.filename) == legacy_path
+            })
+        })
+    })
+}
+
 #[tauri::command]
 pub fn list_models(state: State<'_, AppState>) -> ModelHubResponse {
     let mut models: Vec<_> = catalog(&state.brand.manifest().model_registry, &state.hardware)
@@ -84,8 +99,19 @@ pub fn list_models(state: State<'_, AppState>) -> ModelHubResponse {
         .iter()
         .map(|entry| entry.artifact.id.clone())
         .collect::<std::collections::BTreeSet<_>>();
+    let catalog_artifacts = models
+        .iter()
+        .map(|entry| entry.artifact.clone())
+        .collect::<Vec<_>>();
     for artifact in crate::model_registry::legacy_slm_artifacts() {
-        if cataloged.contains(&artifact.id) || !artifact.is_installed(&state.paths.models_dir) {
+        if cataloged.contains(&artifact.id)
+            || legacy_cleanup_overlaps_catalog(
+                &artifact,
+                &catalog_artifacts,
+                &state.paths.models_dir,
+            )
+            || !artifact.is_installed(&state.paths.models_dir)
+        {
             continue;
         }
         let installed_bytes = artifact
@@ -634,6 +660,42 @@ mod tests {
             std::fs::copy(model_path, &staged_model).unwrap();
         }
         (temp, artifact, models_dir)
+    }
+
+    fn test_artifact(id: &str, repo: &str, filename: &str) -> ModelArtifact {
+        ModelArtifact {
+            id: id.into(),
+            role: ModelRole::Slm,
+            repo: repo.into(),
+            files: vec![ModelFile {
+                filename: filename.into(),
+                size_bytes: 1,
+                sha256: "0".repeat(64),
+            }],
+            description: "test artifact".into(),
+            min_ram_gb: 0,
+            recommended: false,
+            accelerator: "cpu".into(),
+        }
+    }
+
+    #[test]
+    fn legacy_cleanup_ignores_paths_used_by_current_catalog() {
+        let repo = "bartowski/google_gemma-3-4b-it-GGUF";
+        let filename = "google_gemma-3-4b-it-Q4_K_M.gguf";
+        let configured = test_artifact("qwen3.5-4b", repo, filename);
+        let mut legacy = test_artifact("gemma-3-4b-it", repo, filename);
+        assert!(legacy_cleanup_overlaps_catalog(
+            &legacy,
+            std::slice::from_ref(&configured),
+            Path::new("/tmp/models")
+        ));
+        legacy.files[0].filename = "different.gguf".into();
+        assert!(!legacy_cleanup_overlaps_catalog(
+            &legacy,
+            std::slice::from_ref(&configured),
+            Path::new("/tmp/models")
+        ));
     }
 
     #[tokio::test]
