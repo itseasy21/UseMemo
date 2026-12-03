@@ -32,7 +32,7 @@ test("release rebases keep emptied recovery commits and retry tag pushes", () =>
     .replace(/\r\n/g, "\n");
   assert.match(workflow, /cargo metadata --format-version 1/);
   assert.doesNotMatch(workflow, /cargo check --workspace --quiet/);
-  assert.match(workflow, /git rebase --reapply-cherry-picks --empty=keep/);
+  assert.match(workflow, /git rebase -X theirs --reapply-cherry-picks --empty=keep/);
   assert.match(workflow, /tag_pushed=false/);
   assert.match(workflow, /Could not push release tag after 3 attempts/);
   assert.match(workflow, /needs\.package\.result == 'success'/);
