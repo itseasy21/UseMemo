@@ -100,7 +100,10 @@ jobs:
               break
             fi
             git fetch origin "${GITHUB_REF_NAME}"
-            git rebase --reapply-cherry-picks --empty=keep "origin/${GITHUB_REF_NAME}"
+            # Release commits conflict with the previous release's version-only
+            # changes. Prefer the replayed release commit for those files while
+            # rebasing onto the newer branch tip.
+            git rebase -X theirs --reapply-cherry-picks --empty=keep "origin/${GITHUB_REF_NAME}"
             git tag -f -a "v${version}" -m "UseMemo v${version}"
           done
           if [ "$pushed" != "true" ]; then
