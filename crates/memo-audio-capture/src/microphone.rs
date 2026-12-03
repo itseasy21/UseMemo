@@ -122,41 +122,30 @@ fn alsa_device_number(id: &str) -> Option<&str> {
     (!number.is_empty()).then_some(number)
 }
 
-fn linux_alsa_plugin_parts(id: &str) -> Option<(String, Option<String>, u8, bool)> {
+fn linux_alsa_plugin_parts(id: &str) -> Option<(String, Option<String>, u8)> {
     let card = alsa_card_key(id)?.to_string();
     let device = alsa_device_number(id).map(str::to_string);
-    let (rank, is_sysdefault) = if id.starts_with("sysdefault:") {
-        (0, true)
-    } else if id.starts_with("plughw:") {
-        (0, false)
+    if id.starts_with("sysdefault:") {
+        return None;
+    }
+    let rank = if id.starts_with("plughw:") {
+        0
     } else if id.starts_with("dsnoop:") {
-        (1, false)
+        1
     } else if id.starts_with("hw:") {
-        (2, false)
+        2
     } else {
-        (3, false)
+        3
     };
-    Some((card, device, rank, is_sysdefault))
+    Some((card, device, rank))
 }
 
 fn collapse_duplicate_linux_plugins(devices: Vec<InputDeviceInfo>) -> Vec<InputDeviceInfo> {
-    let explicit_cards = devices
-        .iter()
-        .filter_map(|device| {
-            let (card, _, _, is_sysdefault) = linux_alsa_plugin_parts(&device.id)?;
-            (!is_sysdefault).then_some(card)
-        })
-        .collect::<std::collections::HashSet<_>>();
-
     let mut best_by_input = std::collections::HashMap::<String, (usize, u8)>::new();
     for (index, device) in devices.iter().enumerate() {
-        let Some((card, device_number, rank, is_sysdefault)) = linux_alsa_plugin_parts(&device.id)
-        else {
+        let Some((card, device_number, rank)) = linux_alsa_plugin_parts(&device.id) else {
             continue;
         };
-        if is_sysdefault {
-            continue;
-        }
         let group = format!("{}:{}", card, device_number.as_deref().unwrap_or("0"));
         match best_by_input.get(&group) {
             Some((_, existing_rank)) if *existing_rank <= rank => {}
@@ -170,13 +159,9 @@ fn collapse_duplicate_linux_plugins(devices: Vec<InputDeviceInfo>) -> Vec<InputD
         .into_iter()
         .enumerate()
         .filter(|(index, device)| {
-            let Some((card, device_number, _, is_sysdefault)) = linux_alsa_plugin_parts(&device.id)
-            else {
+            let Some((card, device_number, _)) = linux_alsa_plugin_parts(&device.id) else {
                 return true;
             };
-            if is_sysdefault {
-                return !explicit_cards.contains(&card);
-            }
             let group = format!("{}:{}", card, device_number.as_deref().unwrap_or("0"));
             best_by_input
                 .get(&group)
@@ -648,8 +633,13 @@ mod tests {
             input_device("sysdefault:CARD=Camera"),
         ];
         let collapsed = collapse_duplicate_linux_plugins(devices);
-        assert_eq!(collapsed.len(), 1);
-        assert_eq!(collapsed[0].id, "plughw:CARD=Camera,DEV=0");
+        assert_eq!(collapsed.len(), 2);
+        assert!(collapsed
+            .iter()
+            .any(|device| device.id == "sysdefault:CARD=Camera"));
+        assert!(collapsed
+            .iter()
+            .any(|device| device.id == "plughw:CARD=Camera,DEV=0"));
     }
 
     #[test]
@@ -660,7 +650,10 @@ mod tests {
             input_device("plughw:CARD=Mixer,DEV=1"),
         ];
         let collapsed = collapse_duplicate_linux_plugins(devices);
-        assert_eq!(collapsed.len(), 2);
+        assert_eq!(collapsed.len(), 3);
+        assert!(collapsed
+            .iter()
+            .any(|device| device.id == "sysdefault:CARD=Mixer"));
         assert!(collapsed
             .iter()
             .any(|device| device.id == "plughw:CARD=Mixer,DEV=0"));
