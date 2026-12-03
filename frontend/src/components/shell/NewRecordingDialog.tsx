@@ -864,10 +864,7 @@ export function NewRecordingDialog() {
                   >
                     <option value="">System default microphone</option>
                     {targets?.microphones
-                      .filter(
-                        (mic) =>
-                          !["default", "sysdefault", "pulse", "pipewire"].includes(mic.id),
-                      )
+                      .filter((mic) => mic.id !== "default")
                       .map((mic) => (
                         <option key={mic.id} value={mic.id}>
                           {mic.label}
