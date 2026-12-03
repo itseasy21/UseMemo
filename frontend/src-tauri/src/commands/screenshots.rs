@@ -1,17 +1,3 @@
-fn presentation_ocr_text(text: &str) -> Option<String> {
-    let trimmed = text.trim();
-    let words: Vec<&str> = trimmed
-        .split_whitespace()
-        .filter(|word| word.chars().any(|ch| ch.is_alphanumeric()))
-        .collect();
-    let meaningful_chars = trimmed.chars().filter(|ch| ch.is_alphanumeric()).count();
-    let long_words = words
-        .iter()
-        .filter(|word| word.chars().count() >= 5)
-        .count();
-    (meaningful_chars >= 80 && words.len() >= 12 && long_words >= 4).then(|| trimmed.to_string())
-}
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -30,6 +16,28 @@ use crate::storage::{NewScreenshot, Screenshot};
 
 const INTERVAL_TRIGGER: &str = "interval";
 const MANUAL_TRIGGER: &str = "manual";
+
+fn presentation_ocr_text(text: &str) -> Option<String> {
+    let trimmed = text.trim();
+    let words: Vec<&str> = trimmed
+        .split_whitespace()
+        .filter(|word| word.chars().any(|ch| ch.is_alphanumeric()))
+        .collect();
+    let meaningful_chars = trimmed.chars().filter(|ch| ch.is_alphanumeric()).count();
+    let long_words = words
+        .iter()
+        .filter(|word| word.chars().count() >= 5)
+        .count();
+    let substantial_lines = trimmed
+        .lines()
+        .filter(|line| line.split_whitespace().count() >= 4)
+        .count();
+    let presentation_like = meaningful_chars >= 80
+        && words.len() >= 12
+        && long_words >= 4
+        && (substantial_lines >= 2 || meaningful_chars >= 160);
+    presentation_like.then(|| trimmed.to_string())
+}
 
 #[tauri::command]
 pub async fn list_screenshots(
@@ -272,4 +280,23 @@ pub async fn analyze_screenshot_ocr(
         .update_screenshot_ocr(&screenshot_id, &extracted)
         .await?;
     state.db.get_screenshot(&screenshot_id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::presentation_ocr_text;
+
+    #[test]
+    fn automatic_ocr_rejects_video_call_chrome() {
+        assert_eq!(
+            presentation_ocr_text("Microsoft Teams\nAlex\nSam\nYou\nMeeting controls"),
+            None
+        );
+    }
+
+    #[test]
+    fn automatic_ocr_keeps_dense_presentation_text() {
+        let text = "Quarterly launch plan\nThe Linux release uses GPU inference for fast local summaries\nOCR text stays hidden unless the user expands the slide\nAction items are reviewed before Friday";
+        assert_eq!(presentation_ocr_text(text), Some(text.to_string()));
+    }
 }

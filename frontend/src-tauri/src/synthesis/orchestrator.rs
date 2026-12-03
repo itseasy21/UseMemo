@@ -7,7 +7,7 @@ use crate::error::AppResult;
 
 use super::context::SynthesisContext;
 use super::parse::parse_synthesis;
-use super::prompt::build_request_for_text;
+use super::prompt::{build_reduce_request_for_text, build_request_for_text};
 use super::types::{SynthesisRequest, VerificationReport, VerifiedSynthesis};
 use super::verifier::verify_with_brand;
 
@@ -85,6 +85,33 @@ pub async fn synthesize_streaming(
                     })
                     .count() as i64;
                 combined_items.push(item);
+            }
+        }
+    }
+
+    if combined_items.len() > 1 {
+        if let Ok(candidate_json) = serde_json::to_string_pretty(&combined_items) {
+            let reduce_request = build_reduce_request_for_text(brand, &candidate_json);
+            match engine.generate_streaming(reduce_request, on_token).await {
+                Ok(raw) => match parse_synthesis(&raw) {
+                    Ok(parsed) => {
+                        let reduced = verify_with_brand(Some(brand), parsed, &context.index);
+                        if !reduced.items.is_empty() {
+                            combined_report.merge(&reduced.report);
+                            combined_report.kept_items = reduced.items.len();
+                            return Ok(VerifiedSynthesis {
+                                items: reduced.items,
+                                report: combined_report,
+                            });
+                        }
+                    }
+                    Err(error) => {
+                        tracing::warn!(error = %error, "summary reduction output was not valid JSON; keeping extracted items")
+                    }
+                },
+                Err(error) => {
+                    tracing::warn!(error = %error, "summary reduction failed; keeping extracted items")
+                }
             }
         }
     }
@@ -173,6 +200,49 @@ mod tests {
         assert_eq!(
             verified.action_items()[0].deadline.as_deref(),
             Some("Not specified")
+        );
+    }
+
+    struct ReducingEngine;
+
+    #[async_trait]
+    impl SynthesisEngine for ReducingEngine {
+        fn engine_id(&self) -> &str {
+            "reducing"
+        }
+
+        async fn generate(&self, request: SynthesisRequest) -> AppResult<String> {
+            if request.user.contains("GROUNDED CANDIDATE FACTS JSON") {
+                return Ok(r#"{"summary":[{"content":"Reduced abstractive meeting brief.","evidenceIds":["T-00:40"]}],"decisions":[],"actionItems":[]}"#.into());
+            }
+            if request.user.contains("second unique decision") {
+                return Ok(r#"{"summary":[{"content":"Second window fact.","evidenceIds":["T-00:40"]}],"decisions":[],"actionItems":[]}"#.into());
+            }
+            Ok(r#"{"summary":[{"content":"First window fact.","evidenceIds":["T-00:40"]}],"decisions":[],"actionItems":[]}"#.into())
+        }
+    }
+
+    fn long_context() -> SynthesisContext {
+        let mut meeting_context = context();
+        let padding = "padding ".repeat(3000);
+        meeting_context.transcript_lines = vec![
+            format!("[T-00:40] Alex: first unique fact {padding}"),
+            format!("[T-00:40] Sam: second unique decision {padding}"),
+        ];
+        meeting_context.text = meeting_context.transcript_lines.join("\n");
+        meeting_context
+    }
+
+    #[tokio::test]
+    async fn multi_window_pipeline_runs_a_final_reduction_pass() {
+        let brand = Brand::embedded().unwrap();
+        let verified = synthesize(&brand, &long_context(), &ReducingEngine)
+            .await
+            .unwrap();
+        assert_eq!(verified.summary().len(), 1);
+        assert_eq!(
+            verified.summary()[0].content,
+            "Reduced abstractive meeting brief."
         );
     }
 
