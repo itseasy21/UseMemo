@@ -160,6 +160,67 @@ async fn smoke_test_slm_artifact(
     Ok(())
 }
 
+#[cfg(feature = "asr")]
+fn exercise_asr_engine(engine: &dyn crate::asr::AsrEngine) -> AppResult<()> {
+    // A short synthetic signal is enough to exercise feature extraction and
+    // decoder inference. Recognition accuracy is covered by sample-audio probes.
+    let samples: Vec<f32> = (0..16_000)
+        .map(|index| (index as f32 * 0.07).sin() * 0.2)
+        .collect();
+    engine
+        .transcribe_with_options(
+            &samples,
+            crate::asr::AsrOptions {
+                language: Some("en"),
+                initial_prompt: None,
+            },
+        )
+        .map(|_| ())
+}
+
+#[cfg(feature = "asr")]
+async fn smoke_test_asr_artifact(artifact: &ModelArtifact, models_dir: &Path) -> AppResult<()> {
+    let artifact = artifact.clone();
+    let models_dir = models_dir.to_path_buf();
+    tokio::task::spawn_blocking(move || -> AppResult<()> {
+        let file = artifact
+            .files
+            .first()
+            .ok_or_else(|| AppError::Invalid("ASR model artifact has no model file".into()))?;
+        let model_path = artifact.local_path(&models_dir, &file.filename);
+        let mode = crate::synthesis::sidecar::acceleration_mode(&models_dir);
+        let backend = if mode == "cpu" {
+            transcribe_cpp::Backend::Cpu
+        } else if cfg!(target_os = "linux") {
+            transcribe_cpp::Backend::Vulkan
+        } else {
+            transcribe_cpp::Backend::Auto
+        };
+        let engine = match crate::asr::TranscribeCppEngine::load_with_backend(
+            &model_path,
+            artifact.id.clone(),
+            backend,
+        ) {
+            Ok(engine) => engine,
+            Err(error)
+                if backend != transcribe_cpp::Backend::Cpu
+                    && backend != transcribe_cpp::Backend::Auto =>
+            {
+                tracing::warn!(error = %error, "GPU ASR verification failed; falling back to CPU");
+                crate::asr::TranscribeCppEngine::load_with_backend(
+                    &model_path,
+                    artifact.id.clone(),
+                    transcribe_cpp::Backend::Cpu,
+                )?
+            }
+            Err(error) => return Err(error),
+        };
+        exercise_asr_engine(&engine)
+    })
+    .await
+    .map_err(|error| AppError::Invalid(format!("ASR verification task failed: {error}")))?
+}
+
 #[tauri::command]
 pub async fn verify_model(
     state: State<'_, AppState>,
@@ -243,6 +304,25 @@ pub async fn verify_model(
             return Err(AppError::Invalid(
                 "semantic search model verification returned no embedding".into(),
             ));
+        }
+    }
+    #[cfg(feature = "asr")]
+    if valid && matches!(artifact.role, ModelRole::Asr | ModelRole::FallbackAsr) {
+        let cached = {
+            let cached = state.asr.lock().await;
+            cached
+                .as_ref()
+                .filter(|cached| cached.model_id == artifact.id)
+                .map(|cached| cached.engine.clone())
+        };
+        if let Some(engine) = cached {
+            tokio::task::spawn_blocking(move || exercise_asr_engine(engine.as_ref()))
+                .await
+                .map_err(|error| {
+                    AppError::Invalid(format!("ASR verification task failed: {error}"))
+                })??;
+        } else {
+            smoke_test_asr_artifact(&artifact, &state.paths.models_dir).await?;
         }
     }
     if valid && matches!(artifact.role, ModelRole::Slm | ModelRole::ProSlm) {
@@ -375,6 +455,13 @@ pub async fn download_model(
         super::search::spawn_embedding_index_backfill(&app);
     }
 
+    if matches!(artifact.role, ModelRole::Asr | ModelRole::FallbackAsr) {
+        let mut cached = state.asr.lock().await;
+        if cached.as_ref().is_some_and(|c| c.model_id == artifact.id) {
+            *cached = None;
+        }
+    }
+
     if matches!(artifact.role, ModelRole::Slm | ModelRole::ProSlm) {
         let engine_id = state.refresh_synthesis_engine(Some(&artifact.id)).await;
         tracing::info!(
@@ -471,6 +558,42 @@ fn find_artifact(state: &AppState, artifact_id: &str) -> AppResult<ModelArtifact
 mod tests {
     use super::*;
     use crate::model_registry::ModelFile;
+    use std::path::PathBuf;
+
+    fn stage_test_artifact(
+        model_path: &Path,
+        repo: &str,
+        role: ModelRole,
+    ) -> (tempfile::TempDir, ModelArtifact, PathBuf) {
+        let filename = model_path
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let artifact = ModelArtifact {
+            id: format!("verification-{repo}"),
+            role,
+            repo: repo.into(),
+            files: vec![ModelFile {
+                filename: filename.clone(),
+                size_bytes: model_path.metadata().unwrap().len(),
+                sha256: "0".repeat(64),
+            }],
+            description: "test artifact".into(),
+            min_ram_gb: 0,
+            recommended: false,
+            accelerator: "cpu".into(),
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let models_dir = temp.path().join("models");
+        let model_dir = models_dir.join(repo);
+        std::fs::create_dir_all(&model_dir).unwrap();
+        let staged_model = model_dir.join(filename);
+        if std::fs::hard_link(model_path, &staged_model).is_err() {
+            std::fs::copy(model_path, &staged_model).unwrap();
+        }
+        (temp, artifact, models_dir)
+    }
 
     #[tokio::test]
     async fn slm_smoke_verification_runs_real_inference_when_provided() {
@@ -487,36 +610,41 @@ mod tests {
             eprintln!("skipping real synthesis verification test: model file is missing");
             return;
         }
-        let filename = model_path
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
-        let artifact = ModelArtifact {
-            id: "verification-qwen".into(),
-            role: ModelRole::Slm,
-            repo: "test/qwen".into(),
-            files: vec![ModelFile {
-                filename: filename.clone(),
-                size_bytes: model_path.metadata().unwrap().len(),
-                sha256: "0".repeat(64),
-            }],
-            description: "test artifact".into(),
-            min_ram_gb: 0,
-            recommended: false,
-            accelerator: "cpu".into(),
-        };
-        let temp = tempfile::tempdir().unwrap();
-        let models_dir = temp.path().join("models");
-        let model_dir = models_dir.join("test/qwen");
-        std::fs::create_dir_all(&model_dir).unwrap();
-        let staged_model = model_dir.join(filename);
-        if std::fs::hard_link(model_path, &staged_model).is_err() {
-            std::fs::copy(model_path, &staged_model).unwrap();
-        }
+        let (_temp, artifact, models_dir) =
+            stage_test_artifact(model_path, "test/qwen", ModelRole::Slm);
         let hardware = HardwareProfile::with_ram(16 * crate::model_registry::GIB);
         smoke_test_slm_artifact(&artifact, &models_dir, &hardware)
             .await
             .unwrap();
+    }
+
+    #[cfg(feature = "asr")]
+    async fn verify_real_asr_model(environment_variable: &str) {
+        let Ok(model) = std::env::var(environment_variable) else {
+            eprintln!("skipping real ASR verification test: {environment_variable} is not set");
+            return;
+        };
+        let model_path = Path::new(&model);
+        if !model_path.is_file() {
+            eprintln!("skipping real ASR verification test: model file is missing");
+            return;
+        }
+        let (_temp, artifact, models_dir) =
+            stage_test_artifact(model_path, "test/asr", ModelRole::Asr);
+        smoke_test_asr_artifact(&artifact, &models_dir)
+            .await
+            .unwrap();
+    }
+
+    #[cfg(feature = "asr")]
+    #[tokio::test]
+    async fn whisper_smoke_verification_runs_real_inference_when_provided() {
+        verify_real_asr_model("MEMO_TEST_WHISPER_MODEL").await;
+    }
+
+    #[cfg(feature = "asr")]
+    #[tokio::test]
+    async fn parakeet_smoke_verification_runs_real_inference_when_provided() {
+        verify_real_asr_model("MEMO_TEST_PARAKEET_MODEL").await;
     }
 }
