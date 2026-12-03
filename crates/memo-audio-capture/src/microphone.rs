@@ -122,12 +122,12 @@ fn alsa_device_number(id: &str) -> Option<&str> {
     (!number.is_empty()).then_some(number)
 }
 
-fn linux_alsa_plugin_parts(id: &str) -> Option<(String, Option<String>, u8)> {
+fn linux_alsa_plugin_parts(id: &str) -> Option<(String, String, u8)> {
     let card = alsa_card_key(id)?.to_string();
-    let device = alsa_device_number(id).map(str::to_string);
     if id.starts_with("sysdefault:") {
         return None;
     }
+    let device = alsa_device_number(id).map(str::to_string)?;
     let rank = if id.starts_with("plughw:") {
         0
     } else if id.starts_with("dsnoop:") {
@@ -146,7 +146,7 @@ fn collapse_duplicate_linux_plugins(devices: Vec<InputDeviceInfo>) -> Vec<InputD
         let Some((card, device_number, rank)) = linux_alsa_plugin_parts(&device.id) else {
             continue;
         };
-        let group = format!("{}:{}", card, device_number.as_deref().unwrap_or("0"));
+        let group = format!("{}:{}", card, device_number);
         match best_by_input.get(&group) {
             Some((_, existing_rank)) if *existing_rank <= rank => {}
             _ => {
@@ -162,7 +162,7 @@ fn collapse_duplicate_linux_plugins(devices: Vec<InputDeviceInfo>) -> Vec<InputD
             let Some((card, device_number, _)) = linux_alsa_plugin_parts(&device.id) else {
                 return true;
             };
-            let group = format!("{}:{}", card, device_number.as_deref().unwrap_or("0"));
+            let group = format!("{}:{}", card, device_number);
             best_by_input
                 .get(&group)
                 .is_some_and(|(best_index, _)| best_index == index)
@@ -660,6 +660,16 @@ mod tests {
         assert!(collapsed
             .iter()
             .any(|device| device.id == "plughw:CARD=Mixer,DEV=1"));
+    }
+
+    #[test]
+    fn unnumbered_plugin_inputs_are_not_assigned_to_device_zero() {
+        let devices = vec![
+            input_device("dsnoop:CARD=Mixer"),
+            input_device("plughw:CARD=Mixer,DEV=0"),
+        ];
+        let collapsed = collapse_duplicate_linux_plugins(devices);
+        assert_eq!(collapsed.len(), 2);
     }
 
     #[test]
