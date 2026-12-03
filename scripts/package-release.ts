@@ -382,6 +382,86 @@ export function stageLlamaWorkerSidecar(root = REPO_ROOT): string {
  * APPLE_SIGNING_IDENTITY as a real identity (overriding the ad-hoc "-" in
  * tauri.conf.json) and codesign then fails, so empty APPLE_* values are dropped.
  */
+export function supportsLiteRtLmRuntime(platform: string, arch: string): boolean {
+  const normalizedArch = arch === "x64" ? "x86_64" : arch;
+  return (
+    (platform === "linux" && ["x86_64", "arm64", "aarch64"].includes(normalizedArch)) ||
+    (platform === "macos" && ["arm64", "aarch64"].includes(normalizedArch)) ||
+    (platform === "windows" && normalizedArch === "x86_64")
+  );
+}
+
+export function stageLiteRtLmSidecar(root = REPO_ROOT): string[] {
+  const triple = rustHostTriple(root);
+  const rustArch = triple.split("-")[0];
+  const hostPlatform = triple.includes("apple-darwin")
+    ? "macos"
+    : triple.includes("windows")
+      ? "windows"
+      : "linux";
+  if (!supportsLiteRtLmRuntime(hostPlatform, rustArch)) {
+    console.log(`> skipping LiteRT-LM runtime: no pinned runtime for ${hostPlatform}/${rustArch}`);
+    return [];
+  }
+  const ext = process.platform === "win32" ? ".exe" : "";
+  console.log(`> cargo build --release -p memo-litert-lm-worker (${triple})`);
+  const workerBuild = spawnSync("cargo", ["build", "--release", "-p", "memo-litert-lm-worker"], {
+    cwd: root,
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
+  if (workerBuild.status !== 0) {
+    throw new Error(`memo-litert-lm-worker build failed with exit code ${workerBuild.status ?? "unknown"}`);
+  }
+
+  const targetRoot = process.env.CARGO_TARGET_DIR
+    ? path.resolve(root, process.env.CARGO_TARGET_DIR)
+    : path.join(root, "target");
+  const builtWorker = path.join(targetRoot, "release", `litert-lm-worker${ext}`);
+  if (!fs.existsSync(builtWorker)) {
+    throw new Error(`Expected built LiteRT-LM worker binary at ${builtWorker}`);
+  }
+
+  const binariesDir = path.join(root, "frontend", "src-tauri", "binaries");
+  fs.mkdirSync(binariesDir, { recursive: true });
+  const workerDest = path.join(binariesDir, `litert-lm-worker-${triple}${ext}`);
+  fs.copyFileSync(builtWorker, workerDest);
+
+  const runtimeExt = hostPlatform === "windows" ? ".exe" : "";
+  const runtimeDest = path.join(binariesDir, `litert-lm-runtime-${triple}${runtimeExt}`);
+  const platform = hostPlatform;
+  const arch = rustArch;
+  const pythonCommands = process.platform === "win32" ? ["python", "python3"] : ["python3", "python"];
+  let extracted = false;
+  for (const python of pythonCommands) {
+    const result = spawnSync(
+      python,
+      [
+        path.join(root, "scripts", "extract-litert-runtime.py"),
+        "--platform",
+        platform,
+        "--arch",
+        arch,
+        "--output",
+        runtimeDest,
+      ],
+      { cwd: root, stdio: "inherit", shell: process.platform === "win32" },
+    );
+    if (result.status === 0) {
+      extracted = true;
+      break;
+    }
+  }
+  if (!extracted || !fs.existsSync(runtimeDest)) {
+    throw new Error("LiteRT-LM native runtime extraction failed");
+  }
+  if (process.platform !== "win32") {
+    fs.chmodSync(workerDest, 0o755);
+    fs.chmodSync(runtimeDest, 0o755);
+  }
+  return [workerDest, runtimeDest];
+}
+
 export function tauriBuildEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const cleaned: NodeJS.ProcessEnv = { ...env };
   for (const [key, value] of Object.entries(cleaned)) {
@@ -414,6 +494,7 @@ export function packageRelease(options: PackageOptions = {}): PackageResult {
     }
 
     stageLlamaWorkerSidecar(root);
+    const litertSidecars = stageLiteRtLmSidecar(root);
 
     // The overlay goes through a file: on Windows the build runs via cmd.exe,
     // which strips the quotes out of an inline JSON argument.
@@ -421,7 +502,16 @@ export function packageRelease(options: PackageOptions = {}): PackageResult {
     const overlayPath = path.join(overlayDir, "sidecar.conf.json");
     fs.writeFileSync(
       overlayPath,
-      JSON.stringify({ bundle: { externalBin: ["binaries/memo-litert-worker"] } }),
+      JSON.stringify({
+        bundle: {
+          externalBin: [
+            "binaries/memo-litert-worker",
+            ...(litertSidecars.length > 0
+              ? ["binaries/litert-lm-worker", "binaries/litert-lm-runtime"]
+              : []),
+          ],
+        },
+      }),
     );
     const overlayArg = process.platform === "win32" ? `"${overlayPath}"` : overlayPath;
     console.log(`> tauri build (${manifest.productName} ${version})`);

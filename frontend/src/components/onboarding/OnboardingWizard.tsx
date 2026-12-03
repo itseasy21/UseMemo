@@ -37,6 +37,7 @@ import {
   type ModelArtifactRecord,
   type ModelHubResponse,
 } from "@/lib/host";
+import { LEGACY_SYNTHESIS_MODEL_IDS } from "@/lib/legacy-models";
 import { formatHostError, isTauri } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -48,6 +49,7 @@ type SetupModel = {
   artifact: ModelArtifactRecord;
   installed: boolean;
   bytes: number;
+  cleanupOnly?: boolean;
 };
 
 function artifactBytes(artifact: ModelArtifactRecord) {
@@ -67,6 +69,7 @@ function demoEntries(): SetupModel[] {
       accelerator: model.accelerator,
     } as ModelArtifactRecord,
     installed: model.status === "installed",
+    cleanupOnly: LEGACY_SYNTHESIS_MODEL_IDS.has(model.id),
     bytes: model.files.reduce((sum, file) => sum + file.sizeBytes, 0),
   }));
 }
@@ -81,6 +84,10 @@ function modelName(id: string) {
       return "Parakeet English";
     case "qwen3.5-4b":
       return "Qwen 3.5";
+    case "gemma-4-e2b-litert":
+      return "Gemma 4 LiteRT";
+    case "gemma-4-e4b-litert":
+      return "Gemma 4 E4B LiteRT";
     case "gemma-4-e4b-it":
       return "Gemma 4";
     default:
@@ -98,6 +105,10 @@ function modelNote(id: string) {
       return "Fastest English transcription with punctuation.";
     case "qwen3.5-4b":
       return "Fast summaries and transcript chat on everyday hardware.";
+    case "gemma-4-e2b-litert":
+      return "Efficient high-quality summaries with lower CPU use.";
+    case "gemma-4-e4b-litert":
+      return "Higher-quality LiteRT reasoning for complex meetings.";
     case "gemma-4-e4b-it":
       return "Higher-quality reasoning for complex meetings.";
     default:
@@ -141,7 +152,7 @@ export function OnboardingWizard() {
   >("unknown");
   const [hub, setHub] = useState<ModelHubResponse | null>(null);
   const [selectedAsr, setSelectedAsr] = useState("parakeet-unified-en");
-  const [selectedSlm, setSelectedSlm] = useState("qwen3.5-4b");
+  const [selectedSlm, setSelectedSlm] = useState("gemma-4-e2b-litert");
   const [downloadId, setDownloadId] = useState<string | null>(null);
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -206,15 +217,20 @@ export function OnboardingWizard() {
       .map((entry) => ({
         artifact: entry.artifact,
         installed: entry.installed,
+        cleanupOnly: Boolean(entry.cleanupOnly),
         bytes: artifactBytes(entry.artifact),
       }))
       .sort((a, b) => order.indexOf(a.artifact.id) - order.indexOf(b.artifact.id));
   }, [hub]);
 
   const slmModels = useMemo<SetupModel[]>(() => {
-    const order = ["qwen3.5-4b", "gemma-4-e4b-it"];
+    const order = ["gemma-4-e2b-litert", "gemma-4-e4b-litert", "qwen3.5-4b", "gemma-4-e4b-it"];
     return (hub?.models ?? demoEntries())
-      .filter((entry) => entry.artifact.role === "slm" || entry.artifact.role === "pro_slm")
+      .filter(
+        (entry) =>
+          (entry.artifact.role === "slm" || entry.artifact.role === "pro_slm") &&
+          !entry.cleanupOnly,
+      )
       .map((entry) => ({
         artifact: entry.artifact,
         installed: entry.installed,

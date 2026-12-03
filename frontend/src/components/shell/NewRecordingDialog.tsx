@@ -54,6 +54,7 @@ import {
 import { openHud } from "@/lib/hud";
 import { isImeComposing } from "@/lib/ime";
 import { isMobileHostPlatform, modKeyPrefix } from "@/lib/platform";
+import { LEGACY_SYNTHESIS_MODEL_IDS } from "@/lib/legacy-models";
 import { formatHostError, isTauri } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -82,8 +83,12 @@ function friendlyModelLabel(id: string): string {
       return "Parakeet Unified EN (English, fast)";
     case "qwen3.5-4b":
       return "Qwen 3.5 4B (Lightweight)";
+    case "gemma-4-e2b-litert":
+      return "Gemma 4 E2B LiteRT (Efficient)";
+    case "gemma-4-e4b-litert":
+      return "Gemma 4 E4B LiteRT (Best quality)";
     case "gemma-4-e4b-it":
-      return "Gemma 4 E4B (Best quality)";
+      return "Gemma 4 E4B (Legacy)";
     default:
       return id;
   }
@@ -222,7 +227,11 @@ export function NewRecordingDialog() {
   const slmOptions = useMemo<ProvisionedModelOption[]>(() => {
     if (isTauri() && hub) {
       return hub.models
-        .filter((m) => m.artifact.role === "slm" || m.artifact.role === "pro_slm")
+        .filter(
+          (m) =>
+            (m.artifact.role === "slm" || m.artifact.role === "pro_slm") &&
+            !m.cleanupOnly,
+        )
         .map((m) => ({
           id: m.artifact.id,
           name: friendlyModelLabel(m.artifact.id),
@@ -231,7 +240,9 @@ export function NewRecordingDialog() {
           accelerator: m.artifact.accelerator,
         }));
     }
-    return DEMO_MODELS.filter((m) => m.role.toLowerCase().includes("synthesis")).map((m) => ({
+    return DEMO_MODELS.filter(
+      (m) => m.role.toLowerCase().includes("synthesis") && !LEGACY_SYNTHESIS_MODEL_IDS.has(m.id),
+    ).map((m) => ({
       id: m.id,
       name: friendlyModelLabel(m.id),
       installed: m.status === "installed",

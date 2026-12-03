@@ -224,6 +224,7 @@ export type ModelStatusRecord = {
   artifact: ModelArtifactRecord;
   installed: boolean;
   installedBytes: number;
+  cleanupOnly?: boolean;
 };
 
 export type HardwareTier = "low" | "mid" | "high";

@@ -3168,6 +3168,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "memo-litert-lm-worker"
+version = "0.1.26"
+dependencies = [
+ "libloading 0.8.9",
+ "memo-litert-bridge",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "memo-llama-worker"
 version = "0.1.26"
 dependencies = [

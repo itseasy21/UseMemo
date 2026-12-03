@@ -297,7 +297,7 @@ impl SynthesisEngine for SidecarEngine {
                 request.top_p,
                 request.top_k,
                 request.max_output_tokens,
-                request.grammar,
+                grammar_for_worker(&self.model_path, request.grammar),
                 |delta| {
                     let visible = filter.push(delta);
                     if !visible.is_empty() {
@@ -322,8 +322,58 @@ impl SynthesisEngine for SidecarEngine {
             }
         }
         result
-            .map(|_| visible_output)
+            .map(|completed_text| {
+                if visible_output.is_empty() && !completed_text.is_empty() {
+                    let mut completed_filter = ReasoningStreamFilter::default();
+                    let mut completed_visible = completed_filter.push(&completed_text);
+                    completed_visible.push_str(&completed_filter.finish());
+                    if !completed_visible.is_empty() {
+                        on_token(&completed_visible);
+                    }
+                    completed_visible
+                } else {
+                    visible_output
+                }
+            })
             .map_err(|error| AppError::Synthesis(error.to_string()))
+    }
+}
+
+const LITERT_SYNTHESIS_JSON_SCHEMA: &str = r##"{
+  "type": "object",
+  "properties": {
+    "summary": {"type": "array", "items": {"$ref": "#/definitions/item"}},
+    "decisions": {"type": "array", "items": {"$ref": "#/definitions/item"}},
+    "actionItems": {"type": "array", "items": {"$ref": "#/definitions/item"}}
+  },
+  "required": ["summary", "decisions", "actionItems"],
+  "additionalProperties": {"type": "array", "items": {"$ref": "#/definitions/item"}},
+  "definitions": {
+    "item": {
+      "type": "object",
+      "properties": {
+        "content": {"type": "string"},
+        "rationale": {"type": ["string", "null"]},
+        "owner": {"type": ["string", "null"]},
+        "deadline": {"type": ["string", "null"]},
+        "evidenceIds": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+      },
+      "required": ["content", "evidenceIds"],
+      "additionalProperties": false
+    }
+  }
+}"##;
+
+fn grammar_for_worker(model_path: &Path, grammar: Option<String>) -> Option<String> {
+    let is_litert = model_path
+        .extension()
+        .is_some_and(|extension| extension == "litertlm");
+    if !is_litert {
+        return grammar;
+    }
+    match grammar {
+        Some(grammar) if grammar.contains("::=") => Some(LITERT_SYNTHESIS_JSON_SCHEMA.to_string()),
+        other => other,
     }
 }
 
@@ -353,10 +403,7 @@ fn worker_candidate_names() -> Vec<String> {
         _ => "",
     };
 
-    let mut names = vec![
-        format!("memo-litert-worker{ext}"),
-        format!("litert-lm-worker{ext}"),
-    ];
+    let mut names = vec![format!("memo-litert-worker{ext}")];
     if !triple_hint.is_empty() {
         names.insert(1, format!("memo-litert-worker-{triple_hint}{ext}"));
     }
@@ -407,6 +454,74 @@ pub fn discover_worker() -> Option<PathBuf> {
     }
 
     None
+}
+
+/// Locate the LiteRT-LM worker used for `.litertlm` synthesis artifacts.
+pub fn discover_litert_lm_worker() -> Option<PathBuf> {
+    if let Some(explicit) = std::env::var_os("MEMO_LITERT_LM_WORKER") {
+        let path = PathBuf::from(explicit);
+        return path.is_file().then_some(path);
+    }
+    let ext = std::env::consts::EXE_SUFFIX;
+    let arch = std::env::consts::ARCH;
+    let os = std::env::consts::OS;
+    let triple_hint = match (os, arch) {
+        ("macos", "aarch64") => "aarch64-apple-darwin",
+        ("macos", "x86_64") => "x86_64-apple-darwin",
+        ("windows", "x86_64") => "x86_64-pc-windows-msvc",
+        ("windows", "aarch64") => "aarch64-pc-windows-msvc",
+        ("linux", "x86_64") => "x86_64-unknown-linux-gnu",
+        ("linux", "aarch64") => "aarch64-unknown-linux-gnu",
+        _ => "",
+    };
+    let mut names = vec![
+        format!("litert-lm-worker{ext}"),
+        format!("memo-litert-lm-worker{ext}"),
+    ];
+    if !triple_hint.is_empty() {
+        names.insert(0, format!("litert-lm-worker-{triple_hint}{ext}"));
+    }
+    let search_dirs = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()))
+        .into_iter()
+        .collect::<Vec<_>>();
+    for directory in search_dirs {
+        for candidate in &names {
+            let path = directory.join(candidate);
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+        if let Some(parent) = directory.parent() {
+            for candidate in &names {
+                let path = parent.join(candidate);
+                if path.is_file() {
+                    return Some(path);
+                }
+            }
+        }
+    }
+    if let Ok(manifest_dir) = std::env::var("CARGO_MANIFEST_DIR") {
+        let ws_root = Path::new(&manifest_dir).join("../..");
+        for profile in ["release", "debug"] {
+            for candidate in &names {
+                let path = ws_root.join("target").join(profile).join(candidate);
+                if path.is_file() {
+                    return Some(path);
+                }
+            }
+        }
+    }
+    None
+}
+
+pub(crate) fn worker_for_model(model_path: &Path) -> Option<PathBuf> {
+    if model_path.extension().is_some_and(|ext| ext == "litertlm") {
+        discover_litert_lm_worker()
+    } else {
+        discover_worker()
+    }
 }
 
 fn acceleration_file(models_dir: &Path) -> PathBuf {
@@ -464,7 +579,6 @@ pub fn sidecar_for_model(
     preferred_model_id: Option<&str>,
     is_recording: Option<Arc<AtomicBool>>,
 ) -> Option<Arc<dyn SynthesisEngine>> {
-    let program = discover_worker()?;
     let artifact = installed_slm_artifact(
         &brand.manifest().model_registry,
         models_dir,
@@ -476,7 +590,12 @@ pub fn sidecar_for_model(
     if !model_path.is_file() {
         return None;
     }
-    let backend = requested_backend(hardware, &acceleration_mode(models_dir));
+    let program = worker_for_model(&model_path)?;
+    let backend = if model_path.extension().is_some_and(|ext| ext == "litertlm") {
+        if hardware.vulkan { "gpu" } else { "cpu" }.to_string()
+    } else {
+        requested_backend(hardware, &acceleration_mode(models_dir)).to_string()
+    };
     let max_seq_len = if hardware.tier == HardwareTier::High {
         16_384
     } else {

@@ -17,6 +17,7 @@ import {
   renderChecksumFile,
   renderReleaseManifest,
   stageArtifacts,
+  supportsLiteRtLmRuntime,
   tauriBuildEnv,
   type ReleaseArtifact,
 } from "./package-release.ts";
@@ -46,6 +47,15 @@ test("Linux packaging installs capture headers", () => {
   assert.doesNotMatch(contents, /os: ubuntu-22\.04/);
   assert.match(contents, /libpipewire-0\.3-dev/);
   assert.match(contents, /libpulse-dev/);
+});
+
+test("LiteRT runtime support mirrors the pinned platform artifacts", () => {
+  assert.equal(supportsLiteRtLmRuntime("linux", "x86_64"), true);
+  assert.equal(supportsLiteRtLmRuntime("linux", "aarch64"), true);
+  assert.equal(supportsLiteRtLmRuntime("macos", "arm64"), true);
+  assert.equal(supportsLiteRtLmRuntime("macos", "x86_64"), false);
+  assert.equal(supportsLiteRtLmRuntime("windows", "x86_64"), true);
+  assert.equal(supportsLiteRtLmRuntime("windows", "arm64"), false);
 });
 
 test("release names are normalized per platform and version", () => {

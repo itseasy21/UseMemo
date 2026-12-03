@@ -443,6 +443,22 @@ pub fn qwen3_4b_gguf() -> ModelFile {
     }
 }
 
+pub fn gemma4_e2b_litertlm() -> ModelFile {
+    ModelFile {
+        filename: "gemma-4-E2B-it.litertlm".into(),
+        size_bytes: 2_588_147_712,
+        sha256: "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c".into(),
+    }
+}
+
+pub fn gemma4_e4b_litertlm() -> ModelFile {
+    ModelFile {
+        filename: "gemma-4-E4B-it.litertlm".into(),
+        size_bytes: 3_659_530_240,
+        sha256: "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0".into(),
+    }
+}
+
 pub fn multilingual_e5_small() -> ModelFile {
     ModelFile {
         filename: "multilingual-e5-small-q8_0.gguf".into(),
@@ -494,7 +510,24 @@ fn slm_file_for_repo(repo: &str, default_pro: bool) -> ModelFile {
 /// SHA-256; an unpinned artifact cannot be represented, so a download either
 /// matches the publisher bytes exactly or fails. Recommendation follows the
 /// hardware tier, not repo equality.
+fn litert_lm_supported_on_platform() -> bool {
+    cfg!(any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "windows", target_arch = "x86_64")
+    ))
+}
+
 fn artifact_supported_on_platform(artifact: &ModelArtifact) -> bool {
+    if artifact
+        .files
+        .iter()
+        .any(|file| file.filename.ends_with(".litertlm"))
+        && !litert_lm_supported_on_platform()
+    {
+        return false;
+    }
     artifact.role != ModelRole::SlideOcr || cfg!(target_os = "linux")
 }
 
@@ -507,8 +540,9 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                 art.recommended = match art.id.as_str() {
                     "whisper-large-v3-turbo" => hardware.tier == HardwareTier::High,
                     "whisper-small" => hardware.tier != HardwareTier::High,
-                    "gemma-4-e4b-it" => hardware.tier == HardwareTier::High,
-                    "qwen3.5-4b" => hardware.tier != HardwareTier::High,
+                    "gemma-4-e4b-litert" | "gemma-4-e4b-it" => false,
+                    "gemma-4-e2b-litert" => true,
+                    "qwen3.5-4b" => false,
                     "multilingual-e5-small" => true,
                     _ => false,
                 };
@@ -589,22 +623,42 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
             repo: registry.default_slm_repo.clone(),
             files: vec![slm_file_for_repo(&registry.default_slm_repo, false)],
             description:
-                "Lightweight Qwen 3.5 4B for fast grounded summaries, action items, and transcript chat".into(),
+                "Configured GGUF fallback for platforms or brand profiles without LiteRT-LM support".into(),
             min_ram_gb: 8,
-            recommended: !high_tier,
+            recommended: !litert_lm_supported_on_platform(),
             accelerator: slm_accel.into(),
         },
         ModelArtifact {
-            id: "gemma-4-e4b-it".into(),
-            role: ModelRole::ProSlm,
-            repo: registry.pro_slm_repo.clone(),
-            files: vec![slm_file_for_repo(&registry.pro_slm_repo, true)],
+            id: "gemma-4-e2b-litert".into(),
+            role: ModelRole::Slm,
+            repo: "litert-community/gemma-4-E2B-it-litert-lm".into(),
+            files: vec![gemma4_e2b_litertlm()],
             description:
-                "Best-quality Gemma 4 E4B for deeper multi-speaker reasoning, summaries, and conversational Q&A"
+                "Efficient Gemma 4 E2B running on LiteRT-LM for fast grounded summaries, action items, and transcript chat"
+                    .into(),
+            min_ram_gb: 8,
+            recommended: true,
+            accelerator: if hardware.vulkan {
+                "LiteRT-LM · GPU / XNNPACK CPU".into()
+            } else {
+                "LiteRT-LM · XNNPACK CPU".into()
+            },
+        },
+        ModelArtifact {
+            id: "gemma-4-e4b-litert".into(),
+            role: ModelRole::ProSlm,
+            repo: "litert-community/gemma-4-E4B-it-litert-lm".into(),
+            files: vec![gemma4_e4b_litertlm()],
+            description:
+                "Higher-quality Gemma 4 E4B running on LiteRT-LM for deeper multi-speaker reasoning, summaries, and transcript chat"
                     .into(),
             min_ram_gb: 16,
-            recommended: high_tier,
-            accelerator: slm_accel.into(),
+            recommended: false,
+            accelerator: if hardware.vulkan {
+                "LiteRT-LM · GPU / XNNPACK CPU".into()
+            } else {
+                "LiteRT-LM · XNNPACK CPU".into()
+            },
         },
         ModelArtifact {
             id: "multilingual-e5-small".into(),
@@ -632,6 +686,16 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
         },
     ]
     .into_iter()
+    .filter(|artifact| {
+        let configured_gguf = registry.default_slm_repo != "unsloth/Qwen3.5-4B-GGUF";
+        if artifact.id == "qwen3.5-4b" {
+            return configured_gguf || !litert_lm_supported_on_platform();
+        }
+        if artifact.id == "gemma-4-e2b-litert" || artifact.id == "gemma-4-e4b-litert" {
+            return !configured_gguf;
+        }
+        true
+    })
     .filter(artifact_supported_on_platform)
     .collect()
 }
@@ -653,10 +717,11 @@ pub fn artifact_for_role(
     hardware: &HardwareProfile,
     role: ModelRole,
 ) -> AppResult<ModelArtifact> {
-    let selected = match role {
-        ModelRole::Slm if hardware.tier == HardwareTier::High => ModelRole::ProSlm,
-        explicit => explicit,
-    };
+    // LiteRT E2B is the default synthesis model on every tier because system
+    // RAM is not a proxy for discrete GPU memory. Higher-quality ProSlm
+    // artifacts remain manually selectable without becoming the automatic
+    // default on high-RAM/small-VRAM machines.
+    let selected = role;
     let items = catalog(registry, hardware);
     items
         .iter()
@@ -675,7 +740,7 @@ pub fn artifact_for_role(
         .ok_or_else(|| AppError::NotFound(format!("model artifact for role {selected:?}")))
 }
 
-fn legacy_slm_artifacts() -> Vec<ModelArtifact> {
+pub(crate) fn legacy_slm_artifacts() -> Vec<ModelArtifact> {
     let make = |id: &str, role: ModelRole, repo: &str, file: ModelFile| ModelArtifact {
         id: id.into(),
         role,
@@ -821,7 +886,7 @@ mod tests {
             .map(|artifact| artifact.id.as_str())
             .collect();
         assert!(ids.contains(&"whisper-small"));
-        assert!(ids.contains(&"qwen3.5-4b"));
+        assert!(ids.contains(&"gemma-4-e2b-litert"));
         assert!(!ids.contains(&"whisper-tiny"));
     }
 
@@ -867,7 +932,7 @@ mod tests {
             .map(|artifact| artifact.id.as_str())
             .collect();
         assert!(ids.contains(&"whisper-large-v3-turbo"));
-        assert!(ids.contains(&"gemma-4-e4b-it"));
+        assert!(ids.contains(&"gemma-4-e2b-litert"));
     }
 
     #[test]
@@ -883,6 +948,29 @@ mod tests {
             asr.local_path(Path::new("/models"), &asr.files[0].filename),
             PathBuf::from("/models/ggerganov/whisper.cpp/ggml-small-q5_1.bin")
         );
+    }
+
+    #[test]
+    fn configured_gguf_registry_replaces_litert_choices() {
+        let mut registry = registry();
+        registry.default_slm_repo = "bartowski/google_gemma-3-4b-it-GGUF".into();
+        let hardware = HardwareProfile::with_ram(16 * GIB);
+        let items = catalog(&registry, &hardware);
+        let configured = items
+            .iter()
+            .find(|artifact| artifact.id == "qwen3.5-4b")
+            .expect("configured GGUF artifact");
+        assert_eq!(configured.repo, "bartowski/google_gemma-3-4b-it-GGUF");
+        assert_eq!(
+            configured.files[0].filename,
+            "google_gemma-3-4b-it-Q4_K_M.gguf"
+        );
+        assert!(!items
+            .iter()
+            .any(|artifact| artifact.id == "gemma-4-e2b-litert"));
+        assert!(!items
+            .iter()
+            .any(|artifact| artifact.id == "gemma-4-e4b-litert"));
     }
 
     #[test]

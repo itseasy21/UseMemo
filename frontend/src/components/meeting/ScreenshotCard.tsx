@@ -28,14 +28,18 @@ export function ScreenshotCard({
 }) {
   const brand = useBrand();
   const pushToast = useWorkspaceStore((state) => state.pushToast);
-  const [expanded, setExpanded] = useState(Boolean(screenshot.ocrExtractedText));
+  const [expanded, setExpanded] = useState(false);
   const [editingOcr, setEditingOcr] = useState(false);
   const [ocrDraft, setOcrDraft] = useState(screenshot.ocrExtractedText ?? screenshot.slideText);
   const [saving, setSaving] = useState(false);
   const [runningOcr, setRunningOcr] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
-  const effectiveText = screenshot.ocrExtractedText?.trim() || screenshot.slideText;
+  const extractedText = screenshot.ocrExtractedText?.trim() ?? "";
+  const effectiveText = extractedText || screenshot.slideText;
+  const previewText = extractedText
+    ? "Slide text is available but hidden. Select View slide text to inspect it."
+    : screenshot.slideText;
 
   const runOnDeviceOcr = async () => {
     if (!isTauri() || !screenshot.filePath) {
@@ -145,7 +149,7 @@ export function ScreenshotCard({
               {screenshot.title}
             </p>
             <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-text-muted">
-              {effectiveText}
+              {previewText}
             </p>
             <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2">
               <button

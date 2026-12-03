@@ -52,6 +52,7 @@ import {
   type SystemCheckRecord,
 } from "@/lib/host";
 import { isMobileHostPlatform } from "@/lib/platform";
+import { LEGACY_SYNTHESIS_MODEL_IDS } from "@/lib/legacy-models";
 import { formatHostError, isTauri } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -69,6 +70,7 @@ type CatalogItem = {
   accelerator: string;
   minRamGb: number;
   recommended: boolean;
+  cleanupOnly: boolean;
   status: DemoModelStatus;
   progress: number;
   installedBytes: number;
@@ -111,12 +113,25 @@ const FRIENDLY_NAMES: Record<
     summary: "Compact local OCR for extracting text from meeting slides and shared screens. 12 MB.",
     badge: "Linux",
   },
-  "gemma-4-e4b-it": {
-    title: "Gemma 4 E4B",
+  "gemma-4-e2b-litert": {
+    title: "Gemma 4 E2B LiteRT",
+    subtitle: "Fast efficient summaries and chat",
+    summary:
+      "Runs on Google's LiteRT-LM runtime for lower CPU use, fast GPU acceleration, and grounded meeting answers.",
+    badge: "Recommended",
+  },
+  "gemma-4-e4b-litert": {
+    title: "Gemma 4 E4B LiteRT",
     subtitle: "Best-quality summaries and chat",
     summary:
-      "Higher-quality local reasoning for complex multi-speaker meetings and nuanced follow-up questions.",
+      "Higher-quality LiteRT-LM reasoning for complex multi-speaker meetings and nuanced follow-up questions.",
     badge: "Best quality",
+  },
+  "gemma-4-e4b-it": {
+    title: "Gemma 4 E4B",
+    subtitle: "Legacy high-quality summaries",
+    summary: "Previous GGUF model kept for existing installations.",
+    badge: "Legacy",
   },
   "multilingual-e5-small": {
     title: "Multilingual E5 Small",
@@ -138,8 +153,10 @@ const DISPLAY_ORDER: Record<string, number> = {
   "parakeet-unified-en": 2,
   "whisper-large-v3-turbo": 3,
   "ocrs-text": 5,
-  "qwen3.5-4b": 10,
-  "gemma-4-e4b-it": 11,
+  "gemma-4-e2b-litert": 10,
+  "gemma-4-e4b-litert": 11,
+  "qwen3.5-4b": 12,
+  "gemma-4-e4b-it": 13,
   "multilingual-e5-small": 20,
   "bge-small-en": 21,
 };
@@ -386,6 +403,7 @@ function demoCatalogInitial(): CatalogItem[] {
     accelerator: m.accelerator,
     minRamGb: m.minRamGb,
     recommended: m.recommended,
+    cleanupOnly: LEGACY_SYNTHESIS_MODEL_IDS.has(m.id),
     status: m.status === "downloading" ? "available" : m.status,
     progress: m.status === "installed" ? 100 : 0,
     installedBytes: m.status === "installed" ? totalBytes(m.files) : 0,
@@ -455,6 +473,7 @@ export function ModelManager() {
           accelerator: entry.artifact.accelerator,
           minRamGb: entry.artifact.minRamGb,
           recommended: entry.artifact.recommended,
+          cleanupOnly: Boolean(entry.cleanupOnly),
           status: entry.installed ? "installed" : isDownloading ? "downloading" : "available",
           progress: entry.installed ? 100 : isDownloading ? (current?.progress ?? 2) : 0,
           installedBytes: entry.installedBytes,
@@ -795,7 +814,19 @@ export function ModelManager() {
   const synthesisModels = useMemo(
     () =>
       catalog
-        .filter((item) => item.isSynthesis)
+        .filter((item) => item.isSynthesis && !item.cleanupOnly)
+        .sort((a, b) => (DISPLAY_ORDER[a.id] ?? 99) - (DISPLAY_ORDER[b.id] ?? 99)),
+    [catalog],
+  );
+  const legacySynthesisModels = useMemo(
+    () =>
+      catalog
+        .filter(
+          (item) =>
+            item.isSynthesis &&
+            item.cleanupOnly &&
+            item.status === "installed",
+        )
         .sort((a, b) => (DISPLAY_ORDER[a.id] ?? 99) - (DISPLAY_ORDER[b.id] ?? 99)),
     [catalog],
   );
@@ -999,6 +1030,34 @@ export function ModelManager() {
               />
             ))}
           </div>
+          {legacySynthesisModels.length > 0 && (
+            <div className="mt-6 border-t border-[var(--glass-border)] pt-4">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-text-muted">
+                Legacy cleanup
+              </h3>
+              <p className="mt-1 text-xs text-text-muted">
+                Previously downloaded GGUF models are kept here only so they can be verified or removed.
+              </p>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                {legacySynthesisModels.map((model) => (
+                  <GlassModelCard
+                    key={model.id}
+                    model={model}
+                    selected={selectedModelId === model.id}
+                    busyDelete={Boolean(deletingIds[model.id])}
+                    busyVerify={Boolean(verifyingIds[model.id])}
+                    onDownload={() => void handleDownload(model)}
+                    onCancel={() => void handleCancelDownload(model)}
+                    onDelete={() => void handleDelete(model)}
+                    onVerify={() => void handleVerify(model)}
+                    onPrefer={() => undefined}
+                    canPrefer={false}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
         </section>
 
         {/* Section 3: Semantic search */}

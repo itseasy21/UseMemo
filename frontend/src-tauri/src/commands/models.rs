@@ -16,6 +16,7 @@ pub struct ModelStatus {
     pub artifact: ModelArtifact,
     pub installed: bool,
     pub installed_bytes: u64,
+    pub cleanup_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -57,9 +58,24 @@ pub struct ModelVerificationReport {
     pub files: Vec<ModelFileVerification>,
 }
 
+fn legacy_cleanup_overlaps_catalog(
+    legacy: &ModelArtifact,
+    catalog: &[ModelArtifact],
+    models_dir: &Path,
+) -> bool {
+    legacy.files.iter().any(|legacy_file| {
+        let legacy_path = legacy.local_path(models_dir, &legacy_file.filename);
+        catalog.iter().any(|catalog_artifact| {
+            catalog_artifact.files.iter().any(|catalog_file| {
+                catalog_artifact.local_path(models_dir, &catalog_file.filename) == legacy_path
+            })
+        })
+    })
+}
+
 #[tauri::command]
 pub fn list_models(state: State<'_, AppState>) -> ModelHubResponse {
-    let models = catalog(&state.brand.manifest().model_registry, &state.hardware)
+    let mut models: Vec<_> = catalog(&state.brand.manifest().model_registry, &state.hardware)
         .into_iter()
         .map(|artifact| {
             let installed = artifact.is_installed(&state.paths.models_dir);
@@ -75,9 +91,44 @@ pub fn list_models(state: State<'_, AppState>) -> ModelHubResponse {
                 artifact,
                 installed,
                 installed_bytes,
+                cleanup_only: false,
             }
         })
         .collect();
+    let cataloged = models
+        .iter()
+        .map(|entry| entry.artifact.id.clone())
+        .collect::<std::collections::BTreeSet<_>>();
+    let catalog_artifacts = models
+        .iter()
+        .map(|entry| entry.artifact.clone())
+        .collect::<Vec<_>>();
+    for artifact in crate::model_registry::legacy_slm_artifacts() {
+        if cataloged.contains(&artifact.id)
+            || legacy_cleanup_overlaps_catalog(
+                &artifact,
+                &catalog_artifacts,
+                &state.paths.models_dir,
+            )
+            || !artifact.is_installed(&state.paths.models_dir)
+        {
+            continue;
+        }
+        let installed_bytes = artifact
+            .files
+            .iter()
+            .filter_map(|file| {
+                let path = artifact.local_path(&state.paths.models_dir, &file.filename);
+                std::fs::metadata(path).ok().map(|meta| meta.len())
+            })
+            .sum();
+        models.push(ModelStatus {
+            artifact,
+            installed: true,
+            installed_bytes,
+            cleanup_only: true,
+        });
+    }
     let mode = crate::synthesis::sidecar::acceleration_mode(&state.paths.models_dir);
     let mut hardware = state.hardware.clone();
     if mode == "cpu" {
@@ -105,7 +156,7 @@ async fn smoke_test_slm_artifact(
         .first()
         .ok_or_else(|| AppError::Invalid("synthesis model artifact has no model file".into()))?;
     let model_path = artifact.local_path(models_dir, &file.filename);
-    let program = crate::synthesis::sidecar::discover_worker().ok_or_else(|| {
+    let program = crate::synthesis::sidecar::worker_for_model(&model_path).ok_or_else(|| {
         AppError::Invalid(
             "synthesis model passed checksum verification but the local inference worker is unavailable"
                 .into(),
@@ -122,11 +173,19 @@ async fn smoke_test_slm_artifact(
         ))
     })?;
     let mode = crate::synthesis::sidecar::acceleration_mode(models_dir);
-    let backend = crate::synthesis::sidecar::requested_backend(hardware, &mode);
+    let backend = if model_path.extension().is_some_and(|ext| ext == "litertlm") {
+        if mode == "cpu" {
+            "cpu".into()
+        } else {
+            "gpu".into()
+        }
+    } else {
+        crate::synthesis::sidecar::requested_backend(hardware, &mode).into()
+    };
     client
         .load_model(
             model_path.to_string_lossy().into_owned(),
-            Some(backend.into()),
+            Some(backend),
             Some(2_048),
         )
         .await
@@ -439,7 +498,7 @@ pub async fn download_model(
                 .into(),
         ));
     }
-    let artifact = find_artifact(&state, &artifact_id)?;
+    let artifact = find_catalog_artifact(&state, &artifact_id)?;
     let mut reports = Vec::with_capacity(artifact.files.len());
     for file in &artifact.files {
         let report = state
@@ -547,9 +606,17 @@ pub async fn unload_models(state: State<'_, AppState>) -> AppResult<()> {
     Ok(())
 }
 
+fn find_catalog_artifact(state: &AppState, artifact_id: &str) -> AppResult<ModelArtifact> {
+    catalog(&state.brand.manifest().model_registry, &state.hardware)
+        .into_iter()
+        .find(|artifact| artifact.id == artifact_id)
+        .ok_or_else(|| AppError::not_found(format!("model artifact {artifact_id}")))
+}
+
 fn find_artifact(state: &AppState, artifact_id: &str) -> AppResult<ModelArtifact> {
     catalog(&state.brand.manifest().model_registry, &state.hardware)
         .into_iter()
+        .chain(crate::model_registry::legacy_slm_artifacts())
         .find(|artifact| artifact.id == artifact_id)
         .ok_or_else(|| AppError::not_found(format!("model artifact {artifact_id}")))
 }
@@ -593,6 +660,42 @@ mod tests {
             std::fs::copy(model_path, &staged_model).unwrap();
         }
         (temp, artifact, models_dir)
+    }
+
+    fn test_artifact(id: &str, repo: &str, filename: &str) -> ModelArtifact {
+        ModelArtifact {
+            id: id.into(),
+            role: ModelRole::Slm,
+            repo: repo.into(),
+            files: vec![ModelFile {
+                filename: filename.into(),
+                size_bytes: 1,
+                sha256: "0".repeat(64),
+            }],
+            description: "test artifact".into(),
+            min_ram_gb: 0,
+            recommended: false,
+            accelerator: "cpu".into(),
+        }
+    }
+
+    #[test]
+    fn legacy_cleanup_ignores_paths_used_by_current_catalog() {
+        let repo = "bartowski/google_gemma-3-4b-it-GGUF";
+        let filename = "google_gemma-3-4b-it-Q4_K_M.gguf";
+        let configured = test_artifact("qwen3.5-4b", repo, filename);
+        let mut legacy = test_artifact("gemma-3-4b-it", repo, filename);
+        assert!(legacy_cleanup_overlaps_catalog(
+            &legacy,
+            std::slice::from_ref(&configured),
+            Path::new("/tmp/models")
+        ));
+        legacy.files[0].filename = "different.gguf".into();
+        assert!(!legacy_cleanup_overlaps_catalog(
+            &legacy,
+            std::slice::from_ref(&configured),
+            Path::new("/tmp/models")
+        ));
     }
 
     #[tokio::test]
