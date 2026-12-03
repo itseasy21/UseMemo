@@ -951,6 +951,26 @@ mod tests {
     }
 
     #[test]
+    fn configured_gguf_registry_replaces_litert_choices() {
+        let mut registry = registry();
+        registry.default_slm_repo = "bartowski/google_gemma-3-4b-it-GGUF".into();
+        let hardware = HardwareProfile::with_ram(16 * GIB);
+        let items = catalog(&registry, &hardware);
+        let configured = items
+            .iter()
+            .find(|artifact| artifact.id == "qwen3.5-4b")
+            .expect("configured GGUF artifact");
+        assert_eq!(configured.repo, "bartowski/google_gemma-3-4b-it-GGUF");
+        assert_eq!(configured.files[0].filename, "google_gemma-3-4b-it-Q4_K_M.gguf");
+        assert!(!items
+            .iter()
+            .any(|artifact| artifact.id == "gemma-4-e2b-litert"));
+        assert!(!items
+            .iter()
+            .any(|artifact| artifact.id == "gemma-4-e4b-litert"));
+    }
+
+    #[test]
     fn every_artifact_pins_a_sha256_digest() {
         let hardware = HardwareProfile::with_ram(32 * GIB);
         for artifact in catalog(&registry(), &hardware) {
