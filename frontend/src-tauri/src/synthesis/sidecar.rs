@@ -322,7 +322,19 @@ impl SynthesisEngine for SidecarEngine {
             }
         }
         result
-            .map(|_| visible_output)
+            .map(|completed_text| {
+                if visible_output.is_empty() && !completed_text.is_empty() {
+                    let mut completed_filter = ReasoningStreamFilter::default();
+                    let mut completed_visible = completed_filter.push(&completed_text);
+                    completed_visible.push_str(&completed_filter.finish());
+                    if !completed_visible.is_empty() {
+                        on_token(&completed_visible);
+                    }
+                    completed_visible
+                } else {
+                    visible_output
+                }
+            })
             .map_err(|error| AppError::Synthesis(error.to_string()))
     }
 }
