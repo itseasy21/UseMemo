@@ -850,6 +850,22 @@ export function ModelManager() {
       : "Local RAM"
     : `${DEMO_HARDWARE.ramGb} GB RAM`;
   const accelDisplay = hardware ? hardware.accelerator : "Local accelerator";
+  const gpuAccelerationAvailable = Boolean(
+    hardware &&
+      (hardware.metal || (hardware.gpuBackend === "vulkan" && hardware.vulkan)),
+  );
+  const gpuOptionLabel = gpuAccelerationAvailable
+    ? "Prefer GPU"
+    : hardware?.gpuBackend === "vulkan"
+      ? "Vulkan runtime unavailable"
+      : "GPU unavailable in this build";
+  const gpuDiagnostics = hardware?.metal
+    ? "Metal GPU acceleration is available in this build."
+    : hardware?.gpuBackend === "vulkan"
+      ? hardware.gpuName
+        ? `${hardware.gpuName} detected · Vulkan runtime ${hardware.vulkan ? "available" : "not detected"} · GPU inference ${hardware.vulkan ? "available" : "unavailable"}`
+        : `Vulkan runtime ${hardware.vulkan ? "available" : "not detected"}`
+      : "No supported GPU runtime was detected for acceleration.";
 
   return (
     <AppShell rightMode="none">
@@ -890,12 +906,8 @@ export function ModelManager() {
               className="glass-input h-8 px-2 text-xs text-text-primary outline-none focus:border-accent-primary/50"
             >
               <option value="auto">Auto acceleration</option>
-              <option value="gpu" disabled={!hardware?.vulkan || hardware.gpuBackend !== "vulkan"}>
-                {hardware?.gpuBackend !== "vulkan"
-                  ? "GPU unavailable in this build"
-                  : hardware?.vulkan
-                    ? "Prefer GPU"
-                    : "Vulkan runtime unavailable"}
+              <option value="gpu" disabled={!gpuAccelerationAvailable}>
+                {gpuOptionLabel}
               </option>
               <option value="cpu">Use CPU</option>
             </select>
@@ -1119,11 +1131,7 @@ export function ModelManager() {
                 Local model directory
               </p>
               <p className="mt-1 truncate font-mono text-[11px] text-text-muted">{modelsDir}</p>
-              <p className="mt-2 text-[11px] leading-5 text-text-muted">
-                {hardware?.gpuName
-                  ? `${hardware.gpuName} detected · Vulkan runtime ${hardware.vulkan ? "available" : "not detected"} · GPU inference ${hardware.gpuBackend === "vulkan" ? "available" : "not included in this build"}`
-                  : "No discrete or integrated GPU runtime was detected for acceleration."}
-              </p>
+              <p className="mt-2 text-[11px] leading-5 text-text-muted">{gpuDiagnostics}</p>
             </div>
             {native && (
               <Button

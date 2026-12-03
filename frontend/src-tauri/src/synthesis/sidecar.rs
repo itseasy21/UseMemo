@@ -591,11 +591,7 @@ pub fn sidecar_for_model(
         return None;
     }
     let program = worker_for_model(&model_path)?;
-    let backend = if model_path.extension().is_some_and(|ext| ext == "litertlm") {
-        if hardware.vulkan { "gpu" } else { "cpu" }.to_string()
-    } else {
-        requested_backend(hardware, &acceleration_mode(models_dir)).to_string()
-    };
+    let backend = requested_backend(hardware, &acceleration_mode(models_dir)).to_string();
     let max_seq_len = if hardware.tier == HardwareTier::High {
         16_384
     } else {
@@ -740,6 +736,14 @@ mod tests {
 
         hardware.gpu_backend = "cpu-only".into();
         assert_eq!(requested_backend(&hardware, "auto"), "cpu");
+    }
+
+    #[test]
+    fn auto_uses_metal_on_apple_silicon() {
+        let mut hardware = HardwareProfile::with_ram(16 * crate::model_registry::GIB);
+        hardware.metal = true;
+        hardware.gpu_backend = "metal".into();
+        assert_eq!(requested_backend(&hardware, "auto"), "gpu");
     }
 
     #[test]

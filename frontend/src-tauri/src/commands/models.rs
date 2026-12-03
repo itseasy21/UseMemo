@@ -173,15 +173,7 @@ async fn smoke_test_slm_artifact(
         ))
     })?;
     let mode = crate::synthesis::sidecar::acceleration_mode(models_dir);
-    let backend = if model_path.extension().is_some_and(|ext| ext == "litertlm") {
-        if mode == "cpu" {
-            "cpu".into()
-        } else {
-            "gpu".into()
-        }
-    } else {
-        crate::synthesis::sidecar::requested_backend(hardware, &mode).into()
-    };
+    let backend: String = crate::synthesis::sidecar::requested_backend(hardware, &mode).into();
     client
         .load_model(
             model_path.to_string_lossy().into_owned(),
