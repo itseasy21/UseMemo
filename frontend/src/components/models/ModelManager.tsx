@@ -118,12 +118,18 @@ const FRIENDLY_NAMES: Record<
       "Runs on Google's LiteRT-LM runtime for lower CPU use, fast GPU acceleration, and grounded meeting answers.",
     badge: "Recommended",
   },
-  "gemma-4-e4b-it": {
-    title: "Gemma 4 E4B",
+  "gemma-4-e4b-litert": {
+    title: "Gemma 4 E4B LiteRT",
     subtitle: "Best-quality summaries and chat",
     summary:
-      "Higher-quality local reasoning for complex multi-speaker meetings and nuanced follow-up questions.",
+      "Higher-quality LiteRT-LM reasoning for complex multi-speaker meetings and nuanced follow-up questions.",
     badge: "Best quality",
+  },
+  "gemma-4-e4b-it": {
+    title: "Gemma 4 E4B",
+    subtitle: "Legacy high-quality summaries",
+    summary: "Previous GGUF model kept for existing installations.",
+    badge: "Legacy",
   },
   "multilingual-e5-small": {
     title: "Multilingual E5 Small",
@@ -145,9 +151,10 @@ const DISPLAY_ORDER: Record<string, number> = {
   "parakeet-unified-en": 2,
   "whisper-large-v3-turbo": 3,
   "ocrs-text": 5,
-  "qwen3.5-4b": 10,
-  "gemma-4-e2b-litert": 11,
-  "gemma-4-e4b-it": 12,
+  "gemma-4-e2b-litert": 10,
+  "gemma-4-e4b-litert": 11,
+  "qwen3.5-4b": 12,
+  "gemma-4-e4b-it": 13,
   "multilingual-e5-small": 20,
   "bge-small-en": 21,
 };

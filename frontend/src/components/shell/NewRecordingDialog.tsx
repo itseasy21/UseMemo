@@ -84,8 +84,10 @@ function friendlyModelLabel(id: string): string {
       return "Qwen 3.5 4B (Lightweight)";
     case "gemma-4-e2b-litert":
       return "Gemma 4 E2B LiteRT (Efficient)";
+    case "gemma-4-e4b-litert":
+      return "Gemma 4 E4B LiteRT (Best quality)";
     case "gemma-4-e4b-it":
-      return "Gemma 4 E4B (Best quality)";
+      return "Gemma 4 E4B (Legacy)";
     default:
       return id;
   }

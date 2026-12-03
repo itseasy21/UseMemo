@@ -83,6 +83,8 @@ function modelName(id: string) {
       return "Qwen 3.5";
     case "gemma-4-e2b-litert":
       return "Gemma 4 LiteRT";
+    case "gemma-4-e4b-litert":
+      return "Gemma 4 E4B LiteRT";
     case "gemma-4-e4b-it":
       return "Gemma 4";
     default:
@@ -102,6 +104,8 @@ function modelNote(id: string) {
       return "Fast summaries and transcript chat on everyday hardware.";
     case "gemma-4-e2b-litert":
       return "Efficient high-quality summaries with lower CPU use.";
+    case "gemma-4-e4b-litert":
+      return "Higher-quality LiteRT reasoning for complex meetings.";
     case "gemma-4-e4b-it":
       return "Higher-quality reasoning for complex meetings.";
     default:
@@ -145,7 +149,7 @@ export function OnboardingWizard() {
   >("unknown");
   const [hub, setHub] = useState<ModelHubResponse | null>(null);
   const [selectedAsr, setSelectedAsr] = useState("parakeet-unified-en");
-  const [selectedSlm, setSelectedSlm] = useState("qwen3.5-4b");
+  const [selectedSlm, setSelectedSlm] = useState("gemma-4-e2b-litert");
   const [downloadId, setDownloadId] = useState<string | null>(null);
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -216,7 +220,7 @@ export function OnboardingWizard() {
   }, [hub]);
 
   const slmModels = useMemo<SetupModel[]>(() => {
-    const order = ["qwen3.5-4b", "gemma-4-e2b-litert", "gemma-4-e4b-it"];
+    const order = ["gemma-4-e2b-litert", "gemma-4-e4b-litert", "qwen3.5-4b", "gemma-4-e4b-it"];
     return (hub?.models ?? demoEntries())
       .filter((entry) => entry.artifact.role === "slm" || entry.artifact.role === "pro_slm")
       .map((entry) => ({

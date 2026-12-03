@@ -451,6 +451,14 @@ pub fn gemma4_e2b_litertlm() -> ModelFile {
     }
 }
 
+pub fn gemma4_e4b_litertlm() -> ModelFile {
+    ModelFile {
+        filename: "gemma-4-E4B-it.litertlm".into(),
+        size_bytes: 3_659_530_240,
+        sha256: "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0".into(),
+    }
+}
+
 pub fn multilingual_e5_small() -> ModelFile {
     ModelFile {
         filename: "multilingual-e5-small-q8_0.gguf".into(),
@@ -532,8 +540,9 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
                 art.recommended = match art.id.as_str() {
                     "whisper-large-v3-turbo" => hardware.tier == HardwareTier::High,
                     "whisper-small" => hardware.tier != HardwareTier::High,
-                    "gemma-4-e2b-litert" | "gemma-4-e4b-it" => hardware.tier == HardwareTier::High,
-                    "qwen3.5-4b" => hardware.tier != HardwareTier::High,
+                    "gemma-4-e4b-litert" | "gemma-4-e4b-it" => false,
+                    "gemma-4-e2b-litert" => true,
+                    "qwen3.5-4b" => false,
                     "multilingual-e5-small" => true,
                     _ => false,
                 };
@@ -616,19 +625,35 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
             description:
                 "Lightweight Qwen 3.5 4B for fast grounded summaries, action items, and transcript chat".into(),
             min_ram_gb: 8,
-            recommended: !high_tier,
+            recommended: false,
             accelerator: slm_accel.into(),
         },
         ModelArtifact {
             id: "gemma-4-e2b-litert".into(),
-            role: ModelRole::ProSlm,
+            role: ModelRole::Slm,
             repo: "litert-community/gemma-4-E2B-it-litert-lm".into(),
             files: vec![gemma4_e2b_litertlm()],
             description:
                 "Efficient Gemma 4 E2B running on LiteRT-LM for fast grounded summaries, action items, and transcript chat"
                     .into(),
             min_ram_gb: 8,
-            recommended: high_tier,
+            recommended: true,
+            accelerator: if hardware.vulkan {
+                "LiteRT-LM · GPU / XNNPACK CPU".into()
+            } else {
+                "LiteRT-LM · XNNPACK CPU".into()
+            },
+        },
+        ModelArtifact {
+            id: "gemma-4-e4b-litert".into(),
+            role: ModelRole::ProSlm,
+            repo: "litert-community/gemma-4-E4B-it-litert-lm".into(),
+            files: vec![gemma4_e4b_litertlm()],
+            description:
+                "Higher-quality Gemma 4 E4B running on LiteRT-LM for deeper multi-speaker reasoning, summaries, and transcript chat"
+                    .into(),
+            min_ram_gb: 16,
+            recommended: false,
             accelerator: if hardware.vulkan {
                 "LiteRT-LM · GPU / XNNPACK CPU".into()
             } else {
@@ -682,10 +707,11 @@ pub fn artifact_for_role(
     hardware: &HardwareProfile,
     role: ModelRole,
 ) -> AppResult<ModelArtifact> {
-    let selected = match role {
-        ModelRole::Slm if hardware.tier == HardwareTier::High => ModelRole::ProSlm,
-        explicit => explicit,
-    };
+    // LiteRT E2B is the default synthesis model on every tier because system
+    // RAM is not a proxy for discrete GPU memory. Higher-quality ProSlm
+    // artifacts remain manually selectable without becoming the automatic
+    // default on high-RAM/small-VRAM machines.
+    let selected = role;
     let items = catalog(registry, hardware);
     items
         .iter()
@@ -850,7 +876,7 @@ mod tests {
             .map(|artifact| artifact.id.as_str())
             .collect();
         assert!(ids.contains(&"whisper-small"));
-        assert!(ids.contains(&"qwen3.5-4b"));
+        assert!(ids.contains(&"gemma-4-e2b-litert"));
         assert!(!ids.contains(&"whisper-tiny"));
     }
 
