@@ -72,27 +72,36 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "should_release=true" >> "$GITHUB_OUTPUT"
 
-          # Rewrite only the version value so generated brand outputs (which
-          # embed tauri.conf.json) stay byte-identical for `pnpm brand:check`.
-          for f in package.json frontend/package.json frontend/src-tauri/tauri.conf.json; do
-            sed -i -E "0,/\"version\": \"[0-9]+\.[0-9]+\.[0-9]+\"/s//\"version\": \"$version\"/" "$f"
-          done
-          sed -i -E "s/^version = \"[0-9]+\.[0-9]+\.[0-9]+\"/version = \"$version\"/" Cargo.toml
+          write_release_version() {
+            # Rewrite only the version value so generated brand outputs (which
+            # embed tauri.conf.json) stay byte-identical for `pnpm brand:check`.
+            for f in package.json frontend/package.json frontend/src-tauri/tauri.conf.json; do
+              sed -i -E "0,/\"version\": \"[0-9]+\.[0-9]+\.[0-9]+\"/s//\"version\": \"$version\"/" "$f"
+            done
+            sed -i -E "s/^version = \"[0-9]+\.[0-9]+\.[0-9]+\"/version = \"$version\"/" Cargo.toml
 
-          # Refresh Cargo.lock for the new workspace version without compiling
-          # native dependencies. Metadata resolution rewrites workspace package
-          # versions in the lockfile in seconds and does not need system SDKs.
-          cargo metadata --format-version 1 >/dev/null
+            # Refresh Cargo.lock for the new workspace version without compiling
+            # native dependencies. Metadata resolution rewrites workspace package
+            # versions in the lockfile in seconds and does not need system SDKs.
+            cargo metadata --format-version 1 >/dev/null
+          }
+
+          commit_release_version() {
+            write_release_version
+            git add package.json frontend/package.json frontend/src-tauri/tauri.conf.json Cargo.toml Cargo.lock
+            # --allow-empty: the first release reuses package.json's version, so
+            # there may be no file changes but the tag still needs a commit.
+            git commit --allow-empty -m "chore: release v${version}"
+          }
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add package.json frontend/package.json frontend/src-tauri/tauri.conf.json Cargo.toml Cargo.lock
-          # --allow-empty: the first release reuses package.json's version, so
-          # there may be no file changes but the tag still needs a commit.
-          git commit --allow-empty -m "chore: release v${version}"
+          commit_release_version
           git tag -a "v${version}" -m "UseMemo v${version}"
 
-          # Another merge may land while the release commit is prepared; rebase and retry.
+          # Another merge may land while the release commit is prepared. The
+          # release commit contains only generated version edits, so rebuild it
+          # on top of the newer branch instead of rebasing through conflicts.
           pushed=false
           for attempt in 1 2 3; do
             if git push origin "HEAD:${GITHUB_REF_NAME}"; then
@@ -100,7 +109,8 @@ jobs:
               break
             fi
             git fetch origin "${GITHUB_REF_NAME}"
-            git rebase --reapply-cherry-picks --empty=keep "origin/${GITHUB_REF_NAME}"
+            git reset --hard "origin/${GITHUB_REF_NAME}"
+            commit_release_version
             git tag -f -a "v${version}" -m "UseMemo v${version}"
           done
           if [ "$pushed" != "true" ]; then
