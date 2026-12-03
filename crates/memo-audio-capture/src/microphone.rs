@@ -574,6 +574,7 @@ fn sanitize(sample: f32) -> f32 {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
     fn input_device(id: &str) -> InputDeviceInfo {
         InputDeviceInfo {
             id: id.into(),
