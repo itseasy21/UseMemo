@@ -28,7 +28,7 @@ export function ScreenshotCard({
 }) {
   const brand = useBrand();
   const pushToast = useWorkspaceStore((state) => state.pushToast);
-  const [expanded, setExpanded] = useState(Boolean(screenshot.ocrExtractedText));
+  const [expanded, setExpanded] = useState(false);
   const [editingOcr, setEditingOcr] = useState(false);
   const [ocrDraft, setOcrDraft] = useState(screenshot.ocrExtractedText ?? screenshot.slideText);
   const [saving, setSaving] = useState(false);

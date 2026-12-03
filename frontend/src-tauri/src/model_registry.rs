@@ -443,6 +443,14 @@ pub fn qwen3_4b_gguf() -> ModelFile {
     }
 }
 
+pub fn gemma4_e2b_litertlm() -> ModelFile {
+    ModelFile {
+        filename: "gemma-4-E2B-it.litertlm".into(),
+        size_bytes: 2_588_147_712,
+        sha256: "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c".into(),
+    }
+}
+
 pub fn multilingual_e5_small() -> ModelFile {
     ModelFile {
         filename: "multilingual-e5-small-q8_0.gguf".into(),
@@ -595,16 +603,20 @@ pub fn catalog(registry: &ModelRegistry, hardware: &HardwareProfile) -> Vec<Mode
             accelerator: slm_accel.into(),
         },
         ModelArtifact {
-            id: "gemma-4-e4b-it".into(),
+            id: "gemma-4-e2b-litert".into(),
             role: ModelRole::ProSlm,
-            repo: registry.pro_slm_repo.clone(),
-            files: vec![slm_file_for_repo(&registry.pro_slm_repo, true)],
+            repo: "litert-community/gemma-4-E2B-it-litert-lm".into(),
+            files: vec![gemma4_e2b_litertlm()],
             description:
-                "Best-quality Gemma 4 E4B for deeper multi-speaker reasoning, summaries, and conversational Q&A"
+                "Efficient Gemma 4 E2B running on LiteRT-LM for fast grounded summaries, action items, and transcript chat"
                     .into(),
-            min_ram_gb: 16,
+            min_ram_gb: 8,
             recommended: high_tier,
-            accelerator: slm_accel.into(),
+            accelerator: if hardware.vulkan {
+                "LiteRT-LM · GPU / XNNPACK CPU".into()
+            } else {
+                "LiteRT-LM · XNNPACK CPU".into()
+            },
         },
         ModelArtifact {
             id: "multilingual-e5-small".into(),

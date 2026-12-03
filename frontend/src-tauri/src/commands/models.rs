@@ -105,7 +105,7 @@ async fn smoke_test_slm_artifact(
         .first()
         .ok_or_else(|| AppError::Invalid("synthesis model artifact has no model file".into()))?;
     let model_path = artifact.local_path(models_dir, &file.filename);
-    let program = crate::synthesis::sidecar::discover_worker().ok_or_else(|| {
+    let program = crate::synthesis::sidecar::worker_for_model(&model_path).ok_or_else(|| {
         AppError::Invalid(
             "synthesis model passed checksum verification but the local inference worker is unavailable"
                 .into(),
@@ -122,11 +122,19 @@ async fn smoke_test_slm_artifact(
         ))
     })?;
     let mode = crate::synthesis::sidecar::acceleration_mode(models_dir);
-    let backend = crate::synthesis::sidecar::requested_backend(hardware, &mode);
+    let backend = if model_path.extension().is_some_and(|ext| ext == "litertlm") {
+        if mode == "cpu" {
+            "cpu".into()
+        } else {
+            "gpu".into()
+        }
+    } else {
+        crate::synthesis::sidecar::requested_backend(hardware, &mode).into()
+    };
     client
         .load_model(
             model_path.to_string_lossy().into_owned(),
-            Some(backend.into()),
+            Some(backend),
             Some(2_048),
         )
         .await

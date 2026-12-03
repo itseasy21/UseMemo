@@ -7,7 +7,7 @@ rust-version.workspace = true
 description = "LiteRT-LM inference worker for grounded meeting synthesis"
 
 [[bin]]
-name = "memo-litert-lm-worker"
+name = "litert-lm-worker"
 path = "src/main.rs"
 
 [dependencies]
