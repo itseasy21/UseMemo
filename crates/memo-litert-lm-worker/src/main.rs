@@ -1,5 +1,6 @@
 use std::ffi::{c_char, c_void, CString};
 use std::path::PathBuf;
+use std::sync::mpsc;
 
 use libloading::Library;
 use memo_litert_bridge::{
@@ -13,7 +14,8 @@ type EngineSettings = c_void;
 type Conversation = c_void;
 type ConversationConfig = c_void;
 type OptionalArgs = c_void;
-type JsonResponse = c_void;
+type StreamChunk = c_void;
+type StreamCallback = unsafe extern "C" fn(*mut c_void, *const StreamChunk);
 
 macro_rules! fns {
     ($($name:ident: ($($arg:ty),*) -> $ret:ty),* $(,)?) => {
@@ -51,9 +53,10 @@ fns! {
     conversation_optional_args_set_max_output_tokens: (*mut OptionalArgs, i32) -> Status,
     conversation_optional_args_set_constraint: (*mut OptionalArgs, i32, *const c_char) -> Status,
     conversation_optional_args_delete: (*mut OptionalArgs) -> (),
-    conversation_send_message: (*mut Conversation, *const c_char, *const c_char, *const OptionalArgs, *mut *mut JsonResponse) -> Status,
-    json_response_get_string: (*const JsonResponse, *mut *const c_char) -> Status,
-    json_response_delete: (*mut JsonResponse) -> (),
+    conversation_send_message_stream: (*mut Conversation, *const c_char, *const c_char, *const OptionalArgs, StreamCallback, *mut c_void) -> Status,
+    stream_chunk_get_text: (*const StreamChunk, *mut *const c_char) -> Status,
+    stream_chunk_is_final: (*const StreamChunk, *mut bool) -> Status,
+    stream_chunk_get_error: (*const StreamChunk, *mut *const c_char) -> Status,
 }
 
 struct Loaded {
@@ -135,16 +138,62 @@ fn extract_text(value: &serde_json::Value) -> String {
     String::new()
 }
 
-fn load(
+enum StreamEvent {
+    Delta(String),
+    Error(String),
+    Final,
+}
+
+struct StreamCallbackContext {
+    sender: mpsc::Sender<StreamEvent>,
+    get_text: unsafe extern "C" fn(*const StreamChunk, *mut *const c_char) -> Status,
+    is_final: unsafe extern "C" fn(*const StreamChunk, *mut bool) -> Status,
+    get_error: unsafe extern "C" fn(*const StreamChunk, *mut *const c_char) -> Status,
+}
+
+unsafe extern "C" fn stream_trampoline(data: *mut c_void, chunk: *const StreamChunk) {
+    if data.is_null() || chunk.is_null() {
+        return;
+    }
+    let context = &*(data as *const StreamCallbackContext);
+    let mut error_ptr = std::ptr::null();
+    if (context.get_error)(chunk, &mut error_ptr) == 0 && !error_ptr.is_null() {
+        let message = std::ffi::CStr::from_ptr(error_ptr)
+            .to_string_lossy()
+            .into_owned();
+        let _ = context.sender.send(StreamEvent::Error(message));
+    } else {
+        let mut text_ptr = std::ptr::null();
+        if (context.get_text)(chunk, &mut text_ptr) == 0 && !text_ptr.is_null() {
+            let raw = std::ffi::CStr::from_ptr(text_ptr)
+                .to_string_lossy()
+                .into_owned();
+            let parsed = serde_json::from_str::<serde_json::Value>(&raw).ok();
+            let delta = parsed
+                .as_ref()
+                .map(extract_text)
+                .filter(|text| !text.is_empty())
+                .unwrap_or(raw);
+            if !delta.is_empty() {
+                let _ = context.sender.send(StreamEvent::Delta(delta));
+            }
+        }
+    }
+    let mut final_chunk = false;
+    if (context.is_final)(chunk, &mut final_chunk) == 0 && final_chunk {
+        let _ = context.sender.send(StreamEvent::Final);
+    }
+}
+
+fn create_engine(
     api: &Api,
     model_path: &str,
-    backend: Option<String>,
+    backend: &str,
     max_seq_len: Option<u32>,
-) -> Result<Loaded, String> {
+) -> Result<*mut Engine, String> {
     unsafe {
         let model = cstring(model_path)?;
-        let backend_name = backend.unwrap_or_else(|| "cpu".into());
-        let backend_c = cstring(&backend_name)?;
+        let backend_c = cstring(backend)?;
         let mut settings = std::ptr::null_mut();
         check(
             api,
@@ -171,13 +220,35 @@ fn load(
             "create LiteRT-LM engine",
         );
         (api.engine_settings_delete)(settings);
-        result?;
-        Ok(Loaded {
-            engine,
-            backend: backend_name,
-            model_path: model_path.into(),
-        })
+        result.map(|_| engine)
     }
+}
+
+fn load(
+    api: &Api,
+    model_path: &str,
+    backend: Option<String>,
+    max_seq_len: Option<u32>,
+) -> Result<Loaded, String> {
+    let requested_backend = backend.unwrap_or_else(|| "cpu".into());
+    let (engine, backend) = match create_engine(api, model_path, &requested_backend, max_seq_len) {
+        Ok(engine) => (engine, requested_backend),
+        Err(error) if requested_backend != "cpu" => {
+            eprintln!(
+                "LiteRT-LM {requested_backend} backend unavailable, retrying on CPU: {error}"
+            );
+            (
+                create_engine(api, model_path, "cpu", max_seq_len)?,
+                "cpu".to_string(),
+            )
+        }
+        Err(error) => return Err(error),
+    };
+    Ok(Loaded {
+        engine,
+        backend,
+        model_path: model_path.into(),
+    })
 }
 
 fn generate(
@@ -187,6 +258,7 @@ fn generate(
     user: &str,
     max_tokens: u32,
     schema: Option<&str>,
+    mut on_token: impl FnMut(&str),
 ) -> Result<String, String> {
     unsafe {
         let mut config = std::ptr::null_mut();
@@ -241,45 +313,59 @@ fn generate(
         }
         let message = cstring(&json!({"role":"user","content":user}).to_string())?;
         let empty_context = cstring("{}")?;
-        let mut response = std::ptr::null_mut();
+        let (sender, receiver) = mpsc::channel();
+        let callback_context = Box::new(StreamCallbackContext {
+            sender,
+            get_text: api.stream_chunk_get_text,
+            is_final: api.stream_chunk_is_final,
+            get_error: api.stream_chunk_get_error,
+        });
+        let callback_data = Box::into_raw(callback_context) as *mut c_void;
         let send_result = check(
             api,
-            (api.conversation_send_message)(
+            (api.conversation_send_message_stream)(
                 conversation,
                 message.as_ptr(),
                 empty_context.as_ptr(),
                 args,
-                &mut response,
+                stream_trampoline,
+                callback_data,
             ),
-            "generate response",
+            "start streaming response",
         );
         (api.conversation_optional_args_delete)(args);
         if let Err(err) = send_result {
+            drop(Box::from_raw(callback_data));
             (api.conversation_delete)(conversation);
             return Err(err);
         }
-        let mut text_ptr = std::ptr::null();
-        let text_result = check(
-            api,
-            (api.json_response_get_string)(response, &mut text_ptr),
-            "read response",
-        );
-        let raw = if text_result.is_ok() && !text_ptr.is_null() {
-            std::ffi::CStr::from_ptr(text_ptr)
-                .to_string_lossy()
-                .into_owned()
-        } else {
-            String::new()
-        };
-        (api.json_response_delete)(response);
+
+        let mut accumulated = String::new();
+        let mut stream_error = None;
+        while let Ok(event) = receiver.recv() {
+            match event {
+                StreamEvent::Delta(delta) => {
+                    accumulated.push_str(&delta);
+                    on_token(&delta);
+                }
+                StreamEvent::Error(message) => stream_error = Some(message),
+                StreamEvent::Final => break,
+            }
+        }
+        drop(Box::from_raw(callback_data));
         (api.conversation_delete)(conversation);
-        text_result?;
-        let parsed = serde_json::from_str::<serde_json::Value>(&raw).ok();
-        Ok(parsed
-            .as_ref()
-            .map(extract_text)
-            .filter(|text| !text.is_empty())
-            .unwrap_or(raw))
+        if let Some(message) = stream_error {
+            let acceptable_truncation =
+                message.contains("Max number of tokens reached") || message.contains("CANCELLED");
+            if accumulated.is_empty() || !acceptable_truncation {
+                return Err(message);
+            }
+        }
+        if accumulated.is_empty() {
+            Err("LiteRT-LM stream completed without text".into())
+        } else {
+            Ok(accumulated)
+        }
     }
 }
 
@@ -359,6 +445,14 @@ fn main() {
                     &user,
                     max_output_tokens,
                     grammar.as_deref(),
+                    |delta| {
+                        if let Ok(payload) = serde_json::to_vec(&WorkerResponse::Token {
+                            id,
+                            text: delta.to_string(),
+                        }) {
+                            let _ = write_frame(&mut output, &payload);
+                        }
+                    },
                 ) {
                     Ok(text) => WorkerResponse::Result { id, text },
                     Err(message) => WorkerResponse::Error {
