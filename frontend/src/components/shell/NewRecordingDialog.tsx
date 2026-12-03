@@ -54,6 +54,7 @@ import {
 import { openHud } from "@/lib/hud";
 import { isImeComposing } from "@/lib/ime";
 import { isMobileHostPlatform, modKeyPrefix } from "@/lib/platform";
+import { LEGACY_SYNTHESIS_MODEL_IDS } from "@/lib/legacy-models";
 import { formatHostError, isTauri } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -226,7 +227,11 @@ export function NewRecordingDialog() {
   const slmOptions = useMemo<ProvisionedModelOption[]>(() => {
     if (isTauri() && hub) {
       return hub.models
-        .filter((m) => m.artifact.role === "slm" || m.artifact.role === "pro_slm")
+        .filter(
+          (m) =>
+            (m.artifact.role === "slm" || m.artifact.role === "pro_slm") &&
+            !LEGACY_SYNTHESIS_MODEL_IDS.has(m.artifact.id),
+        )
         .map((m) => ({
           id: m.artifact.id,
           name: friendlyModelLabel(m.artifact.id),
@@ -235,7 +240,9 @@ export function NewRecordingDialog() {
           accelerator: m.artifact.accelerator,
         }));
     }
-    return DEMO_MODELS.filter((m) => m.role.toLowerCase().includes("synthesis")).map((m) => ({
+    return DEMO_MODELS.filter(
+      (m) => m.role.toLowerCase().includes("synthesis") && !LEGACY_SYNTHESIS_MODEL_IDS.has(m.id),
+    ).map((m) => ({
       id: m.id,
       name: friendlyModelLabel(m.id),
       installed: m.status === "installed",

@@ -52,6 +52,7 @@ import {
   type SystemCheckRecord,
 } from "@/lib/host";
 import { isMobileHostPlatform } from "@/lib/platform";
+import { LEGACY_SYNTHESIS_MODEL_IDS } from "@/lib/legacy-models";
 import { formatHostError, isTauri } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -810,7 +811,19 @@ export function ModelManager() {
   const synthesisModels = useMemo(
     () =>
       catalog
-        .filter((item) => item.isSynthesis)
+        .filter((item) => item.isSynthesis && !LEGACY_SYNTHESIS_MODEL_IDS.has(item.id))
+        .sort((a, b) => (DISPLAY_ORDER[a.id] ?? 99) - (DISPLAY_ORDER[b.id] ?? 99)),
+    [catalog],
+  );
+  const legacySynthesisModels = useMemo(
+    () =>
+      catalog
+        .filter(
+          (item) =>
+            item.isSynthesis &&
+            LEGACY_SYNTHESIS_MODEL_IDS.has(item.id) &&
+            item.status === "installed",
+        )
         .sort((a, b) => (DISPLAY_ORDER[a.id] ?? 99) - (DISPLAY_ORDER[b.id] ?? 99)),
     [catalog],
   );
@@ -1014,6 +1027,34 @@ export function ModelManager() {
               />
             ))}
           </div>
+          {legacySynthesisModels.length > 0 && (
+            <div className="mt-6 border-t border-[var(--glass-border)] pt-4">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-text-muted">
+                Legacy cleanup
+              </h3>
+              <p className="mt-1 text-xs text-text-muted">
+                Previously downloaded GGUF models are kept here only so they can be verified or removed.
+              </p>
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                {legacySynthesisModels.map((model) => (
+                  <GlassModelCard
+                    key={model.id}
+                    model={model}
+                    selected={selectedModelId === model.id}
+                    busyDelete={Boolean(deletingIds[model.id])}
+                    busyVerify={Boolean(verifyingIds[model.id])}
+                    onDownload={() => void handleDownload(model)}
+                    onCancel={() => void handleCancelDownload(model)}
+                    onDelete={() => void handleDelete(model)}
+                    onVerify={() => void handleVerify(model)}
+                    onPrefer={() => undefined}
+                    canPrefer={false}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
         </section>
 
         {/* Section 3: Semantic search */}

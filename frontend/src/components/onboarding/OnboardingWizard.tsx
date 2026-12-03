@@ -37,6 +37,7 @@ import {
   type ModelArtifactRecord,
   type ModelHubResponse,
 } from "@/lib/host";
+import { LEGACY_SYNTHESIS_MODEL_IDS } from "@/lib/legacy-models";
 import { formatHostError, isTauri } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace";
@@ -222,7 +223,11 @@ export function OnboardingWizard() {
   const slmModels = useMemo<SetupModel[]>(() => {
     const order = ["gemma-4-e2b-litert", "gemma-4-e4b-litert", "qwen3.5-4b", "gemma-4-e4b-it"];
     return (hub?.models ?? demoEntries())
-      .filter((entry) => entry.artifact.role === "slm" || entry.artifact.role === "pro_slm")
+      .filter(
+        (entry) =>
+          (entry.artifact.role === "slm" || entry.artifact.role === "pro_slm") &&
+          !LEGACY_SYNTHESIS_MODEL_IDS.has(entry.artifact.id),
+      )
       .map((entry) => ({
         artifact: entry.artifact,
         installed: entry.installed,

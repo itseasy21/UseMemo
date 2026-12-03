@@ -59,7 +59,7 @@ pub struct ModelVerificationReport {
 
 #[tauri::command]
 pub fn list_models(state: State<'_, AppState>) -> ModelHubResponse {
-    let models = catalog(&state.brand.manifest().model_registry, &state.hardware)
+    let mut models: Vec<_> = catalog(&state.brand.manifest().model_registry, &state.hardware)
         .into_iter()
         .map(|artifact| {
             let installed = artifact.is_installed(&state.paths.models_dir);
@@ -78,6 +78,28 @@ pub fn list_models(state: State<'_, AppState>) -> ModelHubResponse {
             }
         })
         .collect();
+    let cataloged = models
+        .iter()
+        .map(|entry| entry.artifact.id.clone())
+        .collect::<std::collections::BTreeSet<_>>();
+    for artifact in crate::model_registry::legacy_slm_artifacts() {
+        if cataloged.contains(&artifact.id) || !artifact.is_installed(&state.paths.models_dir) {
+            continue;
+        }
+        let installed_bytes = artifact
+            .files
+            .iter()
+            .filter_map(|file| {
+                let path = artifact.local_path(&state.paths.models_dir, &file.filename);
+                std::fs::metadata(path).ok().map(|meta| meta.len())
+            })
+            .sum();
+        models.push(ModelStatus {
+            artifact,
+            installed: true,
+            installed_bytes,
+        });
+    }
     let mode = crate::synthesis::sidecar::acceleration_mode(&state.paths.models_dir);
     let mut hardware = state.hardware.clone();
     if mode == "cpu" {
@@ -558,6 +580,7 @@ pub async fn unload_models(state: State<'_, AppState>) -> AppResult<()> {
 fn find_artifact(state: &AppState, artifact_id: &str) -> AppResult<ModelArtifact> {
     catalog(&state.brand.manifest().model_registry, &state.hardware)
         .into_iter()
+        .chain(crate::model_registry::legacy_slm_artifacts())
         .find(|artifact| artifact.id == artifact_id)
         .ok_or_else(|| AppError::not_found(format!("model artifact {artifact_id}")))
 }
