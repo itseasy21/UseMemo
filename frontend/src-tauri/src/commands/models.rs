@@ -16,6 +16,7 @@ pub struct ModelStatus {
     pub artifact: ModelArtifact,
     pub installed: bool,
     pub installed_bytes: u64,
+    pub cleanup_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -75,6 +76,7 @@ pub fn list_models(state: State<'_, AppState>) -> ModelHubResponse {
                 artifact,
                 installed,
                 installed_bytes,
+                cleanup_only: false,
             }
         })
         .collect();
@@ -98,6 +100,7 @@ pub fn list_models(state: State<'_, AppState>) -> ModelHubResponse {
             artifact,
             installed: true,
             installed_bytes,
+            cleanup_only: true,
         });
     }
     let mode = crate::synthesis::sidecar::acceleration_mode(&state.paths.models_dir);

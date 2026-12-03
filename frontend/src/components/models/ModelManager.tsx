@@ -70,6 +70,7 @@ type CatalogItem = {
   accelerator: string;
   minRamGb: number;
   recommended: boolean;
+  cleanupOnly: boolean;
   status: DemoModelStatus;
   progress: number;
   installedBytes: number;
@@ -402,6 +403,7 @@ function demoCatalogInitial(): CatalogItem[] {
     accelerator: m.accelerator,
     minRamGb: m.minRamGb,
     recommended: m.recommended,
+    cleanupOnly: LEGACY_SYNTHESIS_MODEL_IDS.has(m.id),
     status: m.status === "downloading" ? "available" : m.status,
     progress: m.status === "installed" ? 100 : 0,
     installedBytes: m.status === "installed" ? totalBytes(m.files) : 0,
@@ -471,6 +473,7 @@ export function ModelManager() {
           accelerator: entry.artifact.accelerator,
           minRamGb: entry.artifact.minRamGb,
           recommended: entry.artifact.recommended,
+          cleanupOnly: Boolean(entry.cleanupOnly),
           status: entry.installed ? "installed" : isDownloading ? "downloading" : "available",
           progress: entry.installed ? 100 : isDownloading ? (current?.progress ?? 2) : 0,
           installedBytes: entry.installedBytes,
@@ -811,7 +814,7 @@ export function ModelManager() {
   const synthesisModels = useMemo(
     () =>
       catalog
-        .filter((item) => item.isSynthesis && !LEGACY_SYNTHESIS_MODEL_IDS.has(item.id))
+        .filter((item) => item.isSynthesis && !item.cleanupOnly)
         .sort((a, b) => (DISPLAY_ORDER[a.id] ?? 99) - (DISPLAY_ORDER[b.id] ?? 99)),
     [catalog],
   );
@@ -821,7 +824,7 @@ export function ModelManager() {
         .filter(
           (item) =>
             item.isSynthesis &&
-            LEGACY_SYNTHESIS_MODEL_IDS.has(item.id) &&
+            item.cleanupOnly &&
             item.status === "installed",
         )
         .sort((a, b) => (DISPLAY_ORDER[a.id] ?? 99) - (DISPLAY_ORDER[b.id] ?? 99)),

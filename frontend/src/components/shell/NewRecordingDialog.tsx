@@ -230,7 +230,7 @@ export function NewRecordingDialog() {
         .filter(
           (m) =>
             (m.artifact.role === "slm" || m.artifact.role === "pro_slm") &&
-            !LEGACY_SYNTHESIS_MODEL_IDS.has(m.artifact.id),
+            !m.cleanupOnly,
         )
         .map((m) => ({
           id: m.artifact.id,

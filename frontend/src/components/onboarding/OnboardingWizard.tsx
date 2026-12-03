@@ -49,6 +49,7 @@ type SetupModel = {
   artifact: ModelArtifactRecord;
   installed: boolean;
   bytes: number;
+  cleanupOnly?: boolean;
 };
 
 function artifactBytes(artifact: ModelArtifactRecord) {
@@ -68,6 +69,7 @@ function demoEntries(): SetupModel[] {
       accelerator: model.accelerator,
     } as ModelArtifactRecord,
     installed: model.status === "installed",
+    cleanupOnly: LEGACY_SYNTHESIS_MODEL_IDS.has(model.id),
     bytes: model.files.reduce((sum, file) => sum + file.sizeBytes, 0),
   }));
 }
@@ -215,6 +217,7 @@ export function OnboardingWizard() {
       .map((entry) => ({
         artifact: entry.artifact,
         installed: entry.installed,
+        cleanupOnly: Boolean(entry.cleanupOnly),
         bytes: artifactBytes(entry.artifact),
       }))
       .sort((a, b) => order.indexOf(a.artifact.id) - order.indexOf(b.artifact.id));
@@ -226,7 +229,7 @@ export function OnboardingWizard() {
       .filter(
         (entry) =>
           (entry.artifact.role === "slm" || entry.artifact.role === "pro_slm") &&
-          !LEGACY_SYNTHESIS_MODEL_IDS.has(entry.artifact.id),
+          !entry.cleanupOnly,
       )
       .map((entry) => ({
         artifact: entry.artifact,
