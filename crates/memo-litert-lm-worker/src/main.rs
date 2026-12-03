@@ -1,6 +1,6 @@
 use std::ffi::{c_char, c_void, CString};
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 
 use libloading::Library;
 use memo_litert_bridge::{
@@ -182,6 +182,11 @@ unsafe extern "C" fn stream_trampoline(data: *mut c_void, chunk: *const StreamCh
     let mut final_chunk = false;
     if (context.is_final)(chunk, &mut final_chunk) == 0 && final_chunk {
         let _ = context.sender.send(StreamEvent::Final);
+        // The stream owns one Arc reference for the whole non-blocking turn.
+        // Release it only inside the terminal callback, after the last use of
+        // callback data, so the receiver cannot free it while this callback is
+        // still returning.
+        drop(Arc::from_raw(data as *const StreamCallbackContext));
     }
 }
 
@@ -314,13 +319,13 @@ fn generate(
         let message = cstring(&json!({"role":"user","content":user}).to_string())?;
         let empty_context = cstring("{}")?;
         let (sender, receiver) = mpsc::channel();
-        let callback_context = Box::new(StreamCallbackContext {
+        let callback_context = Arc::new(StreamCallbackContext {
             sender,
             get_text: api.stream_chunk_get_text,
             is_final: api.stream_chunk_is_final,
             get_error: api.stream_chunk_get_error,
         });
-        let callback_data = Box::into_raw(callback_context) as *mut c_void;
+        let callback_data = Arc::into_raw(callback_context) as *mut c_void;
         let send_result = check(
             api,
             (api.conversation_send_message_stream)(
@@ -335,7 +340,8 @@ fn generate(
         );
         (api.conversation_optional_args_delete)(args);
         if let Err(err) = send_result {
-            drop(Box::from_raw(callback_data));
+            // A failed start means no background stream owns the callback data.
+            drop(Arc::from_raw(callback_data as *const StreamCallbackContext));
             (api.conversation_delete)(conversation);
             return Err(err);
         }
@@ -352,7 +358,6 @@ fn generate(
                 StreamEvent::Final => break,
             }
         }
-        drop(Box::from_raw(callback_data));
         (api.conversation_delete)(conversation);
         if let Some(message) = stream_error {
             let acceptable_truncation =
