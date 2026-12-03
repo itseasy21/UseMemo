@@ -886,7 +886,12 @@ mod tests {
             .map(|artifact| artifact.id.as_str())
             .collect();
         assert!(ids.contains(&"whisper-small"));
-        assert!(ids.contains(&"gemma-4-e2b-litert"));
+        let expected_slm = if litert_lm_supported_on_platform() {
+            "gemma-4-e2b-litert"
+        } else {
+            "qwen3.5-4b"
+        };
+        assert!(ids.contains(&expected_slm));
         assert!(!ids.contains(&"whisper-tiny"));
     }
 
@@ -932,7 +937,12 @@ mod tests {
             .map(|artifact| artifact.id.as_str())
             .collect();
         assert!(ids.contains(&"whisper-large-v3-turbo"));
-        assert!(ids.contains(&"gemma-4-e2b-litert"));
+        let expected_slm = if litert_lm_supported_on_platform() {
+            "gemma-4-e2b-litert"
+        } else {
+            "qwen3.5-4b"
+        };
+        assert!(ids.contains(&expected_slm));
     }
 
     #[test]
