@@ -403,10 +403,7 @@ fn worker_candidate_names() -> Vec<String> {
         _ => "",
     };
 
-    let mut names = vec![
-        format!("memo-litert-worker{ext}"),
-        format!("litert-lm-worker{ext}"),
-    ];
+    let mut names = vec![format!("memo-litert-worker{ext}")];
     if !triple_hint.is_empty() {
         names.insert(1, format!("memo-litert-worker-{triple_hint}{ext}"));
     }
