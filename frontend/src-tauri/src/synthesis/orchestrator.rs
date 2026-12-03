@@ -2,13 +2,15 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 
-use crate::brand::Brand;
+use crate::brand::{Brand, SynthesisSectionKind};
 use crate::error::AppResult;
 
 use super::context::SynthesisContext;
 use super::parse::parse_synthesis;
 use super::prompt::{build_reduce_request_for_text, build_request_for_text};
-use super::types::{SynthesisRequest, VerificationReport, VerifiedSynthesis, ITEM_SUMMARY};
+use super::types::{
+    SynthesisRequest, VerificationReport, VerifiedSynthesis, ITEM_ACTION, ITEM_DECISION,
+};
 use super::verifier::verify_with_brand;
 
 /// Maximum context bytes (~11k tokens) sent in a single inference window before
@@ -49,37 +51,99 @@ fn renumber_items(items: &mut [super::types::SynthesisItemDraft]) {
     }
 }
 
-/// Reduction may compress aggressively, but it must not erase verified
-/// decisions or follow-up work. Restore any non-summary candidate whose
-/// evidence is not fully represented by the reduced item of the same section.
-fn preserve_actionable_items(
+fn normalize_section_key(raw: &str) -> String {
+    raw.trim()
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect::<String>()
+        .trim_matches('_')
+        .to_string()
+}
+
+fn section_kind(brand: &Brand, item_type: &str) -> SynthesisSectionKind {
+    match item_type {
+        ITEM_DECISION => return SynthesisSectionKind::Decisions,
+        ITEM_ACTION => return SynthesisSectionKind::Actions,
+        _ => {}
+    }
+    brand
+        .manifest()
+        .synthesis_template
+        .as_ref()
+        .and_then(|template| {
+            template
+                .sections
+                .iter()
+                .find(|section| normalize_section_key(&section.key) == item_type)
+                .map(|section| section.kind)
+        })
+        .unwrap_or(SynthesisSectionKind::Bullets)
+}
+
+fn section_evidence_covered(
+    extracted: &[&super::types::SynthesisItemDraft],
+    reduced: &[&super::types::SynthesisItemDraft],
+) -> bool {
+    let reduced_evidence = reduced
+        .iter()
+        .flat_map(|item| item.evidence_refs.iter().cloned())
+        .collect::<BTreeSet<_>>();
+    extracted
+        .iter()
+        .flat_map(|item| item.evidence_refs.iter())
+        .all(|evidence| reduced_evidence.contains(evidence))
+}
+
+/// Adopt reduction section-by-section rather than merging individual items.
+/// Bullet-like sections may be pruned aggressively because that is the purpose
+/// of reduction. Decision/action sections are adopted only when every extracted
+/// evidence reference is still represented; otherwise the lossless extracted
+/// section is kept so follow-up work cannot silently disappear or duplicate.
+fn merge_reduced_sections(
+    brand: &Brand,
     extracted: &[super::types::SynthesisItemDraft],
-    reduced: Vec<super::types::SynthesisItemDraft>,
+    reduced: &[super::types::SynthesisItemDraft],
 ) -> Vec<super::types::SynthesisItemDraft> {
-    let mut merged = reduced;
-    let mut covered = BTreeSet::<(String, String)>::new();
-    for item in &merged {
-        for evidence in &item.evidence_refs {
-            covered.insert((item.item_type.clone(), evidence.clone()));
+    let mut section_order = Vec::<String>::new();
+    for item in extracted.iter().chain(reduced.iter()) {
+        if !section_order.contains(&item.item_type) {
+            section_order.push(item.item_type.clone());
         }
     }
 
-    for item in extracted {
-        if item.item_type == ITEM_SUMMARY {
+    let mut merged = Vec::new();
+    for section in section_order {
+        let extracted_section = extracted
+            .iter()
+            .filter(|item| item.item_type == section)
+            .collect::<Vec<_>>();
+        let reduced_section = reduced
+            .iter()
+            .filter(|item| item.item_type == section)
+            .collect::<Vec<_>>();
+        if reduced_section.is_empty() {
+            merged.extend(extracted_section.into_iter().cloned());
             continue;
         }
-        let fully_covered = !item.evidence_refs.is_empty()
-            && item
-                .evidence_refs
-                .iter()
-                .all(|evidence| covered.contains(&(item.item_type.clone(), evidence.clone())));
-        if fully_covered {
+        if extracted_section.is_empty() {
+            merged.extend(reduced_section.into_iter().cloned());
             continue;
         }
-        for evidence in &item.evidence_refs {
-            covered.insert((item.item_type.clone(), evidence.clone()));
-        }
-        merged.push(item.clone());
+
+        let kind = section_kind(brand, &section);
+        let use_reduced = match kind {
+            SynthesisSectionKind::Bullets => true,
+            SynthesisSectionKind::Decisions | SynthesisSectionKind::Actions => {
+                section_evidence_covered(&extracted_section, &reduced_section)
+            }
+        };
+        let chosen = if use_reduced {
+            reduced_section
+        } else {
+            extracted_section
+        };
+        merged.extend(chosen.into_iter().cloned());
     }
     renumber_items(&mut merged);
     merged
@@ -142,12 +206,12 @@ pub async fn synthesize_streaming(
                     Ok(parsed) => {
                         let reduced = verify_with_brand(Some(brand), parsed, &context.index);
                         if !reduced.items.is_empty() {
-                            let preserved =
-                                preserve_actionable_items(&combined_items, reduced.items);
+                            let merged =
+                                merge_reduced_sections(brand, &combined_items, &reduced.items);
                             combined_report.merge(&reduced.report);
-                            combined_report.kept_items = preserved.len();
+                            combined_report.kept_items = merged.len();
                             return Ok(VerifiedSynthesis {
-                                items: preserved,
+                                items: merged,
                                 report: combined_report,
                             });
                         }
