@@ -382,7 +382,21 @@ export function stageLlamaWorkerSidecar(root = REPO_ROOT): string {
  * APPLE_SIGNING_IDENTITY as a real identity (overriding the ad-hoc "-" in
  * tauri.conf.json) and codesign then fails, so empty APPLE_* values are dropped.
  */
+export function supportsLiteRtLmRuntime(platform: string, arch: string): boolean {
+  const normalizedArch = arch === "x64" ? "x86_64" : arch;
+  return (
+    (platform === "linux" && ["x86_64", "arm64", "aarch64"].includes(normalizedArch)) ||
+    (platform === "macos" && ["arm64", "aarch64"].includes(normalizedArch)) ||
+    (platform === "windows" && normalizedArch === "x86_64")
+  );
+}
+
 export function stageLiteRtLmSidecar(root = REPO_ROOT): string[] {
+  const hostPlatform = process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux";
+  if (!supportsLiteRtLmRuntime(hostPlatform, process.arch)) {
+    console.log(`> skipping LiteRT-LM runtime: no pinned runtime for ${hostPlatform}/${process.arch}`);
+    return [];
+  }
   const triple = rustHostTriple(root);
   const ext = process.platform === "win32" ? ".exe" : "";
   console.log(`> cargo build --release -p memo-litert-lm-worker (${triple})`);
@@ -408,8 +422,9 @@ export function stageLiteRtLmSidecar(root = REPO_ROOT): string[] {
   const workerDest = path.join(binariesDir, `litert-lm-worker-${triple}${ext}`);
   fs.copyFileSync(builtWorker, workerDest);
 
-  const runtimeDest = path.join(binariesDir, `litert-lm-runtime-${triple}`);
-  const platform = process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux";
+  const runtimeExt = process.platform === "win32" ? ".exe" : "";
+  const runtimeDest = path.join(binariesDir, `litert-lm-runtime-${triple}${runtimeExt}`);
+  const platform = hostPlatform;
   const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
   const pythonCommands = process.platform === "win32" ? ["python", "python3"] : ["python3", "python"];
   let extracted = false;
@@ -474,7 +489,7 @@ export function packageRelease(options: PackageOptions = {}): PackageResult {
     }
 
     stageLlamaWorkerSidecar(root);
-    stageLiteRtLmSidecar(root);
+    const litertSidecars = stageLiteRtLmSidecar(root);
 
     // The overlay goes through a file: on Windows the build runs via cmd.exe,
     // which strips the quotes out of an inline JSON argument.
@@ -486,8 +501,9 @@ export function packageRelease(options: PackageOptions = {}): PackageResult {
         bundle: {
           externalBin: [
             "binaries/memo-litert-worker",
-            "binaries/litert-lm-worker",
-            "binaries/litert-lm-runtime",
+            ...(litertSidecars.length > 0
+              ? ["binaries/litert-lm-worker", "binaries/litert-lm-runtime"]
+              : []),
           ],
         },
       }),

@@ -96,7 +96,12 @@ fn library_path() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = exe.parent().ok_or("worker has no parent directory")?;
     #[cfg(target_os = "windows")]
-    let names = ["litert-lm-runtime", "litert-lm.dll", "liblitert-lm.dll"];
+    let names = [
+        "litert-lm-runtime",
+        "litert-lm-runtime.exe",
+        "litert-lm.dll",
+        "liblitert-lm.dll",
+    ];
     #[cfg(target_os = "macos")]
     let names = ["litert-lm-runtime", "liblitert-lm.dylib"];
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]

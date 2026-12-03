@@ -502,7 +502,24 @@ fn slm_file_for_repo(repo: &str, default_pro: bool) -> ModelFile {
 /// SHA-256; an unpinned artifact cannot be represented, so a download either
 /// matches the publisher bytes exactly or fails. Recommendation follows the
 /// hardware tier, not repo equality.
+fn litert_lm_supported_on_platform() -> bool {
+    cfg!(any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "windows", target_arch = "x86_64")
+    ))
+}
+
 fn artifact_supported_on_platform(artifact: &ModelArtifact) -> bool {
+    if artifact
+        .files
+        .iter()
+        .any(|file| file.filename.ends_with(".litertlm"))
+        && !litert_lm_supported_on_platform()
+    {
+        return false;
+    }
     artifact.role != ModelRole::SlideOcr || cfg!(target_os = "linux")
 }
 

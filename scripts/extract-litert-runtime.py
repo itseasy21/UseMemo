@@ -52,19 +52,18 @@ def main() -> int:
             )
 
         with zipfile.ZipFile(wheel_path) as wheel:
-            candidates = [
-                name
-                for name in wheel.namelist()
-                if name.startswith("litert_lm/")
-                and name.endswith((".so", ".dylib", ".dll"))
-                and not name.endswith("/")
-            ]
-            if len(candidates) != 1:
+            preferred = {
+                "linux": "litert_lm/liblitert-lm.so",
+                "macos": "litert_lm/liblitert-lm.dylib",
+                "windows": "litert_lm/litert-lm.dll",
+            }[args.platform]
+            names = set(wheel.namelist())
+            if preferred not in names:
                 raise SystemExit(
-                    f"expected one LiteRT-LM runtime library in wheel, found {candidates}"
+                    f"expected LiteRT-LM runtime library {preferred} in wheel"
                 )
             os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
-            with wheel.open(candidates[0]) as source, open(args.output, "wb") as target:
+            with wheel.open(preferred) as source, open(args.output, "wb") as target:
                 while True:
                     chunk = source.read(1024 * 1024)
                     if not chunk:
